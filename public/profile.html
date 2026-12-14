@@ -59,4 +59,5 @@ let token = null; try { token = localStorage.getItem('nm-token'); } catch (e) { 
   if (add) add.onclick = async () => { if (!token) { location.href = '/'; return; } add.disabled = true; const x = await fetch('/api/friends', { method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify({ username: p.username }) }); const d = await x.json().catch(() => ({})); add.textContent = x.ok ? (d.status === 'friends' ? 'Friends' : 'Request sent') : (d.error || 'Try again'); };
 })();
 function alertish(m) { const b = document.getElementById('share'); const t = b.textContent; b.textContent = m; setTimeout(() => b.textContent = t, 1600); }
-</script></body></html>
+</script><script src="/pulse.js" defer></script>
+</body></html>

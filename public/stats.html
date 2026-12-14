@@ -54,11 +54,12 @@ h1{font-size:28px;letter-spacing:-.02em;margin:0 0 4px}.sub{color:var(--mute);ma
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;padding:10px 16px;border-radius:12px;background:#1b2347;box-shadow:0 14px 30px -10px rgba(0,0,0,.8),inset 0 0 0 1px var(--line);font-size:14px}
 .skel{height:14px;border-radius:7px;background:linear-gradient(90deg,rgba(150,166,232,.06),rgba(150,166,232,.14),rgba(150,166,232,.06));background-size:200% 100%;animation:sk 1.2s linear infinite}@keyframes sk{to{background-position:-200% 0}}
 .gate{max-width:420px;margin:12vh auto;text-align:center}.gate img{width:64px;height:64px;border-radius:18px;margin-bottom:12px}
-@media(max-width:820px){.u{grid-template-columns:40px minmax(0,1fr) auto 36px}.u .hideM{display:none}.bar{grid-template-columns:110px minmax(0,1fr) 44px}.err{grid-template-columns:1fr}.topin{flex-wrap:wrap}.tabs{margin-left:0;order:3;width:100%}.tabs button{flex:1;text-align:center}.who{margin-left:auto}}
+.wide .bar{grid-template-columns:260px minmax(0,1fr) 64px}
+@media(max-width:820px){.wide .bar{grid-template-columns:130px minmax(0,1fr) 52px}.u{grid-template-columns:40px minmax(0,1fr) auto 36px}.u .hideM{display:none}.bar{grid-template-columns:110px minmax(0,1fr) 44px}.err{grid-template-columns:1fr}.topin{flex-wrap:wrap}.tabs{margin-left:0;order:3;width:100%}.tabs button{flex:1;text-align:center}.who{margin-left:auto}}
 @media(prefers-reduced-motion:reduce){.skel{animation:none}}
 </style></head><body>
 <header class="top"><div class="topin"><a class="brand" href="/"><img src="/icons/icon-192.png" alt="">NextMove <span>Admin</span></a>
-  <nav class="tabs" id="tabs" hidden><button data-t="overview" class="on">Overview</button><button data-t="accounts">Accounts</button><button data-t="reports">Reports</button><button data-t="errors">Errors</button></nav>
+  <nav class="tabs" id="tabs" hidden><button data-t="overview" class="on">Overview</button><button data-t="traffic">Traffic</button><button data-t="accounts">Accounts</button><button data-t="reports">Reports</button><button data-t="errors">Errors</button></nav>
   <span class="who" id="who"></span></div></header>
 <main id="main"><div class="kpis"><div class="kpi"><div class="skel" style="width:60%"></div><div class="skel" style="height:28px;margin-top:10px"></div></div><div class="kpi"><div class="skel" style="width:60%"></div><div class="skel" style="height:28px;margin-top:10px"></div></div><div class="kpi"><div class="skel" style="width:60%"></div><div class="skel" style="height:28px;margin-top:10px"></div></div><div class="kpi"><div class="skel" style="width:60%"></div><div class="skel" style="height:28px;margin-top:10px"></div></div></div></main>
 <div id="toast" hidden></div>
@@ -122,6 +123,63 @@ function overview() {
     dot.setAttribute('cx', X(i)); dot.setAttribute('cy', Y(vals[i])); dot.setAttribute('visibility', 'visible');
     tip.hidden = false; tip.style.left = (X(i) / W * r.width + 18) + 'px'; tip.style.top = (Y(vals[i]) / Hh * r.height + 14) + 'px';
     tip.innerHTML = `<b>${vals[i]}</b> ${esc(LABEL[S.metric].toLowerCase())} · ${new Date(days[i] + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}`; };
+  svg.onpointerleave = () => { tip.hidden = true; dot.setAttribute('visibility', 'hidden'); };
+}
+
+/* ---------- traffic: page views and time on page for all three sites ---------- */
+const SITES = { all: 'All sites', nextmove: 'NextMove', gatetogate: 'GateToGate', silentgambit: 'Silent Gambit' };
+const SITE_URL = { nextmove: 'nextmove.gg', gatetogate: 'autogatetogate.com', silentgambit: 'silentgambit.net' };
+const T = { site: 'all', range: 30, metric: 'views', data: {} };
+const dur = ms => { if (!ms) return '—'; const s = Math.round(ms / 1000); return s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + String(s % 60).padStart(2, '0') + 's'; };
+const COUNTRY = (() => { try { const n = new Intl.DisplayNames(undefined, { type: 'region' }); return c => { try { return c === '??' ? 'Unknown' : n.of(c) || c; } catch (e) { return c; } }; } catch (e) { return c => c; } })();
+async function traffic() {
+  $('#main').innerHTML = `<h1>Traffic</h1><p class="sub">Real browsers on nextmove.gg, autogatetogate.com and silentgambit.net. No cookies, no IP addresses stored. Bots are filtered out.</p><div class="card"><div class="empty">Loading…</div></div>`;
+  try { if (!T.data[T.range]) T.data[T.range] = await api('/traffic?days=' + T.range); drawTraffic(); }
+  catch (e) { $('#main .card').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+function drawTraffic() {
+  const d = T.data[T.range], mine = r => T.site === 'all' || r.site === T.site;
+  const days = []; for (let i = T.range - 1; i >= 0; i--) days.push(new Date(Date.now() - i * 864e5).toISOString().slice(0, 10));   // the server counts days in UTC
+  const per = {}; let views = 0, visits = 0, ms = 0, timed = 0;
+  for (const r of d.daily.filter(mine)) { const p = per[r.day] = per[r.day] || { views: 0, visitors: 0 }; p.views += r.views; p.visitors += r.visitors; views += r.views; visits += r.visitors; ms += r.ms || 0; timed += r.timed || 0; }
+  const today = per[days[days.length - 1]] || { views: 0, visitors: 0 };
+  const mergePages = rows => { const m = {}; for (const r of rows.filter(mine)) { const k = (T.site === 'all' ? SITE_URL[r.site] : '') + r.path; const x = m[k] = m[k] || { k, n: 0, ms: 0, timed: 0 }; x.n += r.views; x.ms += r.ms || 0; x.timed += r.timed || 0; } return Object.values(m).sort((a, b) => b.n - a.n); };
+  const mergeK = rows => { const m = {}; for (const r of rows.filter(mine)) m[r.k] = (m[r.k] || 0) + r.n; return Object.entries(m).map(([k, n]) => ({ k, n })).sort((a, b) => b.n - a.n); };
+  const pages = mergePages(d.pages), sources = mergeK(d.sources), countries = mergeK(d.countries), devices = mergeK(d.devices);
+  const bars = (list, label, extra) => { const top = list.slice(0, 12), mx = Math.max(1, ...top.map(x => x.n)); return top.length ? top.map(x => `<div class="bar" title="${esc(x.k)}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(label ? label(x.k) : x.k)}</span><div><i style="width:${x.n / mx * 100}%"></i></div><b>${x.n.toLocaleString()}${extra ? `<small style="display:block;color:var(--mute);font-weight:500;font-size:11.5px">${extra(x)}</small>` : ''}</b></div>`).join('') : '<div class="empty">Nothing yet in this range.</div>'; };
+  $('#main').innerHTML = `<h1>Traffic</h1><p class="sub">Real browsers on nextmove.gg, autogatetogate.com and silentgambit.net. No cookies, no IP addresses stored. Bots are filtered out.</p>
+  <div class="chips" id="sites" style="padding:0 0 16px">${Object.keys(SITES).map(k => `<button class="chip${k === T.site ? ' on' : ''}" data-s="${k}">${SITES[k]}</button>`).join('')}</div>
+  <div class="kpis">
+    <div class="kpi"><small>Visitors</small><b>${visits.toLocaleString()}</b><span>${today.visitors} today · last ${T.range} days</span></div>
+    <div class="kpi"><small>Page views</small><b>${views.toLocaleString()}</b><span>${today.views} today · ${visits ? (views / visits).toFixed(1) : 0} per visitor</span></div>
+    <div class="kpi"><small>Average view time</small><b>${dur(timed ? ms / timed : 0)}</b><span>time the page was on screen</span></div>
+    <div class="kpi"><small>Total time on site</small><b>${dur(ms)}</b><span>last ${T.range} days</span></div>
+  </div>
+  <div class="card"><div class="ch"><h2>${T.metric === 'views' ? 'Page views' : 'Visitors'} per day</h2><div class="seg" id="tmet"><button data-m="views" class="${T.metric === 'views' ? 'on' : ''}">Views</button><button data-m="visitors" class="${T.metric === 'visitors' ? 'on' : ''}">Visitors</button></div><div class="seg" id="trng">${[7, 30, 90].map(r => `<button data-r="${r}" class="${r === T.range ? 'on' : ''}">${r} days</button>`).join('')}</div></div>
+    <div class="chart" id="tchart"><svg></svg><div class="tip" hidden></div></div></div>
+  <div class="card"><div class="ch"><h2>Top pages · views and average time</h2></div><div class="bars wide">${bars(pages, null, x => dur(x.timed ? x.ms / x.timed : 0))}</div></div>
+  <div class="card"><div class="ch"><h2>Where visitors came from</h2></div><div class="bars">${bars(sources)}</div></div>
+  <div class="card"><div class="ch"><h2>Countries</h2></div><div class="bars">${bars(countries, COUNTRY)}</div></div>
+  <div class="card"><div class="ch"><h2>Devices</h2></div><div class="bars">${bars(devices, k => k[0].toUpperCase() + k.slice(1))}</div></div>`;
+  $('#sites').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { T.site = b.dataset.s; drawTraffic(); } };
+  $('#tmet').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { T.metric = b.dataset.m; drawTraffic(); } };
+  $('#trng').onclick = e => { const b = e.target.closest('[data-r]'); if (b) { T.range = +b.dataset.r; traffic(); } };
+  const vals = days.map(x => (per[x] || {})[T.metric] || 0), svg = $('#tchart svg'), W = svg.clientWidth || 800, Hh = 240, L = 34, R = 10, Tp = 14, B = 26;
+  const step = Math.max(1, Math.ceil(Math.max(...vals) / 4)), top = step * 4;
+  const X = i => L + (vals.length < 2 ? 0 : i / (vals.length - 1) * (W - L - R)), Y = v => Tp + (1 - v / top) * (Hh - Tp - B);
+  const pts = vals.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`);
+  svg.setAttribute('viewBox', `0 0 ${W} ${Hh}`);
+  svg.innerHTML = `<defs><linearGradient id="gt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1cf86" stop-opacity=".28"/><stop offset="1" stop-color="#f1cf86" stop-opacity="0"/></linearGradient></defs>
+    ${[0, 1, 2, 3, 4].map(k => `<line x1="${L}" x2="${W - R}" y1="${Y(k * step)}" y2="${Y(k * step)}" stroke="rgba(160,176,236,.1)"/><text x="${L - 8}" y="${Y(k * step) + 4}" fill="#8990b0" font-size="11" text-anchor="end">${k * step}</text>`).join('')}
+    <path d="M${pts[0]} L${pts.join(' L')} L${X(vals.length - 1)},${Y(0)} L${X(0)},${Y(0)} Z" fill="url(#gt)"/>
+    <path d="M${pts.join(' L')}" fill="none" stroke="#f1cf86" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+    ${days.map((x, i) => i % Math.ceil(days.length / 7) === 0 || i === days.length - 1 ? `<text x="${X(i)}" y="${Hh - 6}" fill="#8990b0" font-size="11" text-anchor="middle">${new Date(x + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</text>` : '').join('')}
+    <circle id="tdot" r="4.5" fill="#f1cf86" stroke="#0f1428" stroke-width="2" visibility="hidden"/>`;
+  const tip = $('#tchart .tip'), dot = svg.querySelector('#tdot');
+  svg.onpointermove = e => { const r = svg.getBoundingClientRect(); const x = (e.clientX - r.left) / r.width * W; const i = Math.max(0, Math.min(vals.length - 1, Math.round((x - L) / (W - L - R) * (vals.length - 1))));
+    dot.setAttribute('cx', X(i)); dot.setAttribute('cy', Y(vals[i])); dot.setAttribute('visibility', 'visible');
+    tip.hidden = false; tip.style.left = (X(i) / W * r.width + 18) + 'px'; tip.style.top = (Y(vals[i]) / Hh * r.height + 14) + 'px';
+    tip.innerHTML = `<b>${vals[i]}</b> ${T.metric === 'views' ? 'views' : 'visitors'} · ${new Date(days[i] + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}`; };
   svg.onpointerleave = () => { tip.hidden = true; dot.setAttribute('visibility', 'hidden'); };
 }
 
@@ -192,16 +250,16 @@ function errors() {
   <div class="card">${es.length ? es.map(x => `<div class="err"><time>${new Date(x.t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</time><div>${esc(x.msg)}<code>${esc(x.src)} ${esc(x.path)}</code></div></div>`).join('') : '<div class="empty">No errors reported. Nice.</div>'}</div>`;
 }
 
-function show(t) { S.tab = t; [...$('#tabs').children].forEach(b => b.classList.toggle('on', b.dataset.t === t)); history.replaceState(null, '', '#' + t); ({ overview, accounts, reports, errors })[t](); }
+function show(t) { S.tab = t; [...$('#tabs').children].forEach(b => b.classList.toggle('on', b.dataset.t === t)); history.replaceState(null, '', '#' + t); ({ overview, traffic, accounts, reports, errors })[t](); }
 $('#tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) show(b.dataset.t); };
-let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (S.tab === 'overview' && S.stats) overview(); }, 150); });
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (S.tab === 'overview' && S.stats) overview(); if (S.tab === 'traffic' && T.data[T.range]) drawTraffic(); }, 150); });
 (async () => {
   try {
     if (!token) throw Object.assign(new Error('x'), { status: 401 });
     const me = (await api('/me')).user; if (!me.admin) throw Object.assign(new Error('x'), { status: 403 });
     $('#who').textContent = 'Signed in as ' + me.username;
     S.stats = await api('/stats'); $('#tabs').hidden = false;
-    show(['overview', 'accounts', 'reports', 'errors'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
+    show(['overview', 'traffic', 'accounts', 'reports', 'errors'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview');
   } catch (e) {
     const signin = e.status === 401;
     $('#main').innerHTML = `<div class="gate"><img src="/icons/icon-192.png" alt=""><h1>${signin ? 'Sign in first' : 'Admins only'}</h1><p class="sub">${signin ? 'Sign in on NextMove with your admin account, then come back to this page.' : 'This page is only for NextMove admins.'}</p><a class="btn gold" href="/">Go to NextMove</a></div>`;

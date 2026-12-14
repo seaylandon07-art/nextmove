@@ -1,5 +1,5 @@
 // Builds ./public from ./app (the app, shared with the Claude artifact) and ./web (website-only files).
-import { cpSync, rmSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, rmSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 
 rmSync('public', { recursive: true, force: true });
 mkdirSync('public');
@@ -26,4 +26,11 @@ html = html.replace('<title>NextMove Chess</title>', '<title>NextMove — Chess 
 html = html.replace('<script src="ui.js"></script>', '<script src="web.js"></script>\n<script src="ui.js"></script>');
 html = html.replace('via the Lichess project.</p>', 'via the Lichess project. <a href="/licenses.html" style="color:var(--acc2)">Licences and source code</a>.</p>');
 writeFileSync('public/index.html', html);
+
+// page-view + time-on-page counter on every page except the admin page
+for (const f of readdirSync('public').filter(f => f.endsWith('.html') && f !== 'stats.html')) {
+  const page = readFileSync('public/' + f, 'utf8');
+  if (page.includes('/pulse.js') || !page.includes('</body>')) continue;
+  writeFileSync('public/' + f, page.replace('</body>', '<script src="/pulse.js" defer></script>\n</body>'));
+}
 console.log('built public/');

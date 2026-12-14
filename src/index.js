@@ -109,6 +109,70 @@ async function event(request, env) {
   await bump(env, k); return json({ ok: true });
 }
 
+/* ---------- site traffic: page views and time on page for nextmove.gg, autogatetogate.com and silentgambit.net ----------
+ * Each page sends one ping when it opens and one with how long it was on screen when it's hidden or closed (web/pulse.js).
+ * No cookies and nothing saved in the visitor's browser. IP addresses are never stored: a visitor is a hash of
+ * IP + browser + site with a random salt that is replaced every day and deleted the next, so visits can't be linked
+ * across days or traced back to a person. */
+const PV_SITES = { 'nextmove.gg': 'nextmove', 'www.nextmove.gg': 'nextmove', 'autogatetogate.com': 'gatetogate', 'www.autogatetogate.com': 'gatetogate', 'silentgambit.net': 'silentgambit', 'www.silentgambit.net': 'silentgambit' };
+const PV_BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|monitor|scan|python|curl|wget|httpclient|java\/|go-http|okhttp|axios|node-fetch|phantom|puppeteer|playwright|selenium/i;
+const PV_MAX_MS = 4 * 3600e3;
+const hostOf = u => { try { return new URL(u).hostname.toLowerCase(); } catch { return ''; } };
+const clip = (v, n, re) => { const s = String(v ?? '').slice(0, n); return re && !re.test(s) ? '' : s; };
+async function pageview(request, env) {
+  // The site is taken from the browser's Origin (or Referer) header, never from the message, so other sites can't post into these stats.
+  const host = hostOf(request.headers.get('origin') || '') || hostOf(request.headers.get('referer') || '');
+  const site = PV_SITES[host];
+  const done = () => new Response(null, { status: 204, headers: site ? { 'access-control-allow-origin': 'https://' + host, 'vary': 'origin' } : {} });
+  if (request.method === 'OPTIONS') return done();
+  const ua = request.headers.get('user-agent') || '';
+  if (!site || !ua || PV_BOT.test(ua)) return done();
+  const text = await request.text();
+  if (text.length > 2000) return done();
+  let b; try { b = JSON.parse(text); } catch { return done(); }
+  const id = clip(b?.id, 32, /^[0-9a-f]{16,32}$/);
+  if (!id) return done();
+  const now = Date.now();
+  if (b.e === 'e') {   // time on page: keep the longest report for this view, only for views from the last 12 hours
+    const d = Math.round(Number(b.d));
+    if (d > 0) await env.DB.prepare('UPDATE pageviews SET dur = MAX(dur, ?) WHERE id = ? AND site = ? AND t > ?').bind(Math.min(d, PV_MAX_MS), id, site, now - 12 * 3600e3).run();
+    return done();
+  }
+  if (b.e !== 's') return done();
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  if (!(await allowAttempt(env, `pv:${ip}`, 500, 86400e3))) return done();
+  const day = new Date(now).toISOString().slice(0, 10);
+  await env.DB.prepare('INSERT OR IGNORE INTO pv_salt (day, salt) VALUES (?, ?)').bind(day, randomHex(32)).run();
+  const salt = (await env.DB.prepare('SELECT salt FROM pv_salt WHERE day = ?').bind(day).first())?.salt;
+  if (!salt) return done();
+  const v = (await sha256(`${salt}|${ip}|${ua}|${site}`)).slice(0, 16);
+  let path = clip(b.p, 150).split(/[?#]/)[0].replace(/\/index\.html$/, '/');
+  if (!path.startsWith('/')) path = '/';
+  const ref = hostOf(clip(b.r, 500)).replace(/^www\./, '');
+  const utm = clip(b.u, 40, /^[\w.-]+$/).toLowerCase();
+  const src = utm || (ref ? (PV_SITES[ref] === site ? '-' : ref) : '');   // '-' = clicked through from another page of the same site
+  const camp = clip(b.c, 60, /^[\w .-]+$/);
+  const country = clip(request.cf?.country, 2, /^[A-Z0-9]{2}$/);
+  const device = /iPad|Tablet/i.test(ua) ? 'tablet' : /Mobi|Android|iPhone/i.test(ua) ? 'mobile' : 'desktop';
+  await env.DB.prepare('INSERT OR IGNORE INTO pageviews (id, t, day, site, path, src, camp, country, device, v, dur) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)')
+    .bind(id, now, day, site, path, src, camp, country, device, v).run();
+  return done();
+}
+async function traffic(url, env) {
+  const days = Math.max(1, Math.min(90, Math.round(Number(url.searchParams.get('days'))) || 30));
+  const since = new Date(Date.now() - (days - 1) * 864e5).toISOString().slice(0, 10);
+  const all = sql => env.DB.prepare(sql).bind(since).all().then(r => r.results);
+  const ms = 'SUM(CASE WHEN dur > 0 THEN MIN(dur, 1800000) ELSE 0 END) AS ms, SUM(dur > 0) AS timed';   // one view counts at most 30 minutes in averages
+  const [daily, pages, sources, countries, devices] = await Promise.all([
+    all(`SELECT day, site, COUNT(*) AS views, COUNT(DISTINCT v) AS visitors, ${ms} FROM pageviews WHERE day >= ? GROUP BY day, site`),
+    all(`SELECT site, path, COUNT(*) AS views, ${ms} FROM pageviews WHERE day >= ? GROUP BY site, path ORDER BY views DESC LIMIT 300`),
+    all(`SELECT site, CASE WHEN src = '' THEN '(direct)' ELSE src END AS k, COUNT(DISTINCT day || v) AS n FROM pageviews WHERE day >= ? AND src != '-' GROUP BY site, k ORDER BY n DESC LIMIT 300`),
+    all(`SELECT site, CASE WHEN country = '' THEN '??' ELSE country END AS k, COUNT(DISTINCT day || v) AS n FROM pageviews WHERE day >= ? GROUP BY site, k ORDER BY n DESC LIMIT 300`),
+    all(`SELECT site, device AS k, COUNT(DISTINCT day || v) AS n FROM pageviews WHERE day >= ? GROUP BY site, k ORDER BY n DESC`)
+  ]);
+  return json({ days, since, daily, pages, sources, countries, devices });
+}
+
 async function signup(request, env) {
   const body = await readBody(request);
   const username = String(body?.username || '').trim();
@@ -202,6 +266,7 @@ async function handleApi(request, env, url, ctx) {
   if (path === '/api/signup' && method === 'POST') return signup(request, env);
   if (path === '/api/recover' && method === 'POST') return recover(request, env);
   if (path === '/api/ev' && method === 'POST') return event(request, env);
+  if (path === '/api/pv' && (method === 'POST' || method === 'OPTIONS')) return pageview(request, env);
   if (path === '/api/login' && method === 'POST') return login(request, env);
 
   if (path === '/api/lobby') {
@@ -259,6 +324,10 @@ async function handleApi(request, env, url, ctx) {
     const errs = await env.DB.prepare('SELECT t, msg, src, path FROM errors ORDER BY id DESC LIMIT 25').all();
     return json({ rows: rows.results, users: users.n, plus: plus.n, comp: comp.n, errors: errs.results });
   }
+  if (path === '/api/traffic' && method === 'GET') {
+    if (!isAdmin(env, user.username)) return error('Not allowed.', 403);
+    return traffic(url, env);
+  }
   if (path === '/api/logout' && method === 'POST') {
     await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(user.tokenHash).run();
     return json({ ok: true });
@@ -301,6 +370,9 @@ export default {
     await env.DB.prepare('DELETE FROM sessions WHERE expires < ?').bind(now).run();
     await env.DB.prepare('DELETE FROM attempts WHERE reset < ?').bind(now).run();
     await env.DB.prepare('DELETE FROM errors WHERE id NOT IN (SELECT id FROM errors ORDER BY id DESC LIMIT 1000)').run();
+    // traffic: yesterday's visitor salt goes (so old visits can never be re-linked), page views are kept for 400 days
+    await env.DB.prepare('DELETE FROM pv_salt WHERE day < ?').bind(new Date(now).toISOString().slice(0, 10)).run();
+    await env.DB.prepare('DELETE FROM pageviews WHERE t < ?').bind(now - 400 * 864e5).run();
   }
 };
 

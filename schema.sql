@@ -19,3 +19,8 @@ ALTER TABLE users ADD COLUMN comp INTEGER;
 CREATE TABLE IF NOT EXISTS friends (user_id TEXT NOT NULL, friend_id TEXT NOT NULL, status TEXT NOT NULL, created INTEGER, PRIMARY KEY (user_id, friend_id));
 CREATE TABLE IF NOT EXISTS reports (id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, by_user TEXT, target TEXT, reason TEXT, note TEXT, gid TEXT, done INTEGER);
 CREATE TABLE IF NOT EXISTS daily_results (day TEXT NOT NULL, user_id TEXT NOT NULL, username TEXT, ms INTEGER, first INTEGER, PRIMARY KEY (day, user_id));
+
+-- 2026-12-14: site traffic (page views + time on page) for nextmove.gg, autogatetogate.com and silentgambit.net
+CREATE TABLE IF NOT EXISTS pageviews (id TEXT PRIMARY KEY, t INTEGER NOT NULL, day TEXT NOT NULL, site TEXT NOT NULL, path TEXT, src TEXT, camp TEXT, country TEXT, device TEXT, v TEXT, dur INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS pageviews_day ON pageviews (day, site);
+CREATE TABLE IF NOT EXISTS pv_salt (day TEXT PRIMARY KEY, salt TEXT NOT NULL);
