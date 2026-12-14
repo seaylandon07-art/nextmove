@@ -18,5 +18,10 @@
     var flush = function () { if (since) { shown += Date.now() - since; since = 0; } if (shown > 0) send({ e: 'e', d: shown }); };
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flush(); else if (!since) since = Date.now(); });
     addEventListener('pagehide', flush);
+    // progress pings while the page is on screen, so the time still counts if the last ping is lost (a crash, a killed tab)
+    var beats = [15e3, 15e3, 30e3], tick = function () {
+      setTimeout(function () { if (since) { var now = Date.now(); shown += now - since; since = now; send({ e: 'e', d: shown }); } tick(); }, beats.length ? beats.shift() : 120e3);
+    };
+    tick();
   } catch (e) { }
 })();
