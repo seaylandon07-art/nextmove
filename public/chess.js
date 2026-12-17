@@ -1991,4 +1991,4 @@ const Chess = function (fen) {
     },
   }
 }
-window.Chess=Chess;})();
+;(typeof window!=="undefined"?window:globalThis).Chess=Chess;})();

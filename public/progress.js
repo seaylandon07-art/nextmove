@@ -7,13 +7,14 @@ function render() {
   const revs = s.reviews.filter(r => r.me); const accs = revs.map(r => r.me === 'w' ? r.accW : r.accB).filter(x => x != null).map(A.ccAcc);
   const last10 = accs.slice(-10); const avg = last10.length ? Math.round(last10.reduce((a, b) => a + b, 0) / last10.length) : null;
   $('#stats').innerHTML = [
-    ['Play rating', s.elo ? s.elo.r : '–', s.elo ? `${s.elo.n} rated game${s.elo.n === 1 ? '' : 's'} vs bots` : 'finish a game vs a bot'],
-    ['Puzzle rating', Math.round(s.puz.r), hist.length ? `${solved} of ${hist.length} first try` : 'no puzzles yet'],
+    ...onlineTiles(),
+    ['Rating vs bots', s.elo ? NMRating.fmt(s.elo) : '–', s.elo ? `±${Math.round(NMRating.rdNow(s.elo))} · ${s.elo.n} rated game${s.elo.n === 1 ? '' : 's'}` : 'finish a game vs a bot'],
+    ['Puzzle rating', NMRating.fmt(s.puz), hist.length ? `±${Math.round(NMRating.rdNow(s.puz))} · ${solved} of ${hist.length} first try` : 'no puzzles yet'],
     ['Accuracy', avg ?? '–', last10.length ? `average, last ${last10.length} game${last10.length === 1 ? '' : 's'}` : 'review a game with your side set'],
     ['Drills mastered', `${s.drills.filter(d => d.box >= 4).length}/${s.drills.length}`, `${A.due().length} due now`],
     ['Streak', `${A.streak()}d`, `best rush ${s.best.rush || 0} · streak ${s.best.streak || 0}`]
   ].map(([a, b, c]) => `<div class="stat"><small>${a}</small><b>${esc(b)}</b><span>${esc(c)}</span></div>`).join('');
-  line($('#rchart'), hist.map(h => h.r), 'Puzzle rating');
+  ratingChart();
   line($('#achart'), accs, 'Accuracy');
   // activity calendar: as many weeks as fit the card (max a year)
   const cw = $('#cal').clientWidth || 300; const weeks = Math.max(12, Math.min(53, Math.floor((cw + 3) / 15)));
@@ -42,9 +43,9 @@ function renderWeek() {
   const acc = list => { const a = list.filter(r => r.me).map(r => A.ccAcc(r.me === 'w' ? r.accW : r.accB)).filter(x => x != null); return a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null; };
   const accW = acc(s.reviews.filter(r => inW(r.date || ''))), accP = acc(s.reviews.filter(r => inP(r.date || '')));
   const ph = s.puz.hist.filter(h => h.t > now - W); const before = s.puz.hist.filter(h => h.t <= now - W).slice(-1)[0];
-  const pd = ph.length ? ph[ph.length - 1].r - (before ? before.r : 1000) : 0;
+  const pd = ph.length ? ph[ph.length - 1].r - (before ? before.r : ph[0].p0 ?? ph[0].r) : 0;
   const eh = (s.elo && s.elo.hist) || []; const ew = eh.filter(h => h.t > now - W); const eb = eh.filter(h => h.t <= now - W).slice(-1)[0];
-  const ed = ew.length ? ew[ew.length - 1].r - (eb ? eb.r : 1000) : 0;
+  const ed = ew.length ? ew[ew.length - 1].r - (eb ? eb.r : ew[0].p0 ?? ew[0].r) : 0;
   const xpW = Object.entries((s.xp && s.xp.days) || {}).filter(([d]) => inW(d)).reduce((a, [, n]) => a + n, 0);
   const active = Object.entries(s.days || {}).filter(([d, n]) => inW(d) && n).length;
   const found = s.drills.filter(d => d.created > now - W).length;
@@ -53,7 +54,7 @@ function renderWeek() {
   $('#week').innerHTML = [
     cell('Games', games.length, games.length ? `${W_} won · ${D_} drawn · ${L_} lost` : 'none this week'),
     cell('Accuracy', accW ?? '–', accW == null ? 'review a game to see it' : accP == null ? 'average this week' : `${accW >= accP ? '<span class="up">' : '<span class="dn">'}${accW >= accP ? '+' : ''}${accW - accP}</span> vs last week`),
-    cell('Play rating', s.elo ? s.elo.r : '–', ew.length ? `${sign(ed) || 'no change'} this week` : 'no rated games'),
+    cell('Rating vs bots', s.elo ? NMRating.fmt(s.elo) : '–', ew.length ? `${sign(ed) || 'no change'} this week` : 'no rated games'),
     cell('Puzzles', ph.length, ph.length ? `${ph.filter(h => h.ok).length} first try · ${sign(Math.round(pd)) || 'rating flat'}` : 'none this week'),
     cell('New drills', found, found ? 'mistakes caught from your games' : 'no new mistakes found'),
     cell('XP earned', xpW.toLocaleString(), `${active} of 7 days active`)
@@ -120,7 +121,7 @@ async function monthCard() {
   const accs = s.reviews.filter(r => r.me && (r.date || '') >= from).map(r => A.ccAcc(r.me === 'w' ? r.accW : r.accB)).filter(x => x != null);
   const acc = accs.length ? Math.round(accs.reduce((a, b) => a + b, 0) / accs.length) : null, best = accs.length ? Math.max(...accs) : null;
   const ph = s.puz.hist.filter(h => h.t > now - M); const eh = (s.elo && s.elo.hist || []).filter(h => h.t > now - M); const eb = (s.elo && s.elo.hist || []).filter(h => h.t <= now - M).slice(-1)[0];
-  const ed = eh.length ? eh[eh.length - 1].r - (eb ? eb.r : 1000) : 0;
+  const ed = eh.length ? eh[eh.length - 1].r - (eb ? eb.r : eh[0].p0 ?? eh[0].r) : 0;
   const L = A.levelInfo ? A.levelInfo() : null;
   const W = 1080, H = 1350, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   await (document.fonts ? document.fonts.ready : 0);
@@ -128,7 +129,7 @@ async function monthCard() {
   const g = x.createRadialGradient(W * .3, -100, 50, W * .3, -100, 1400); g.addColorStop(0, '#22306a'); g.addColorStop(.7, '#0a0e1c'); g.addColorStop(1, '#070a14'); x.fillStyle = g; x.fillRect(0, 0, W, H);
   x.fillStyle = '#f1cf86'; F(700, 34); x.fillText('NextMove', 80, 110);
   x.fillStyle = '#eceefb'; F(800, 92); x.fillText(new Date().toLocaleDateString(undefined, { month: 'long' }), 80, 240); F(600, 46); x.fillStyle = '#8990b0'; x.fillText('my month in chess', 80, 300);
-  const tiles = [['Games', games.length, `${won} won`], ['Accuracy', acc ?? '–', best ? `best ${best}` : 'avg'], ['Play rating', s.elo ? s.elo.r : '–', ed ? `${ed > 0 ? '+' : ''}${ed} this month` : ''], ['Puzzles', ph.length, `${ph.filter(h => h.ok).length} first try`], ['Puzzle rating', Math.round(s.puz.r), ''], ['Level', L ? L.L : '–', L ? L.title : '']];
+  const tiles = [['Games', games.length, `${won} won`], ['Accuracy', acc ?? '–', best ? `best ${best}` : 'avg'], ['Rating vs bots', s.elo ? NMRating.fmt(s.elo) : '–', ed ? `${ed > 0 ? '+' : ''}${ed} this month` : ''], ['Puzzles', ph.length, `${ph.filter(h => h.ok).length} first try`], ['Puzzle rating', NMRating.fmt(s.puz), ''], ['Level', L ? L.L : '–', L ? L.title : '']];
   tiles.forEach(([a, b, d], i) => { const cx = 80 + (i % 2) * 470, cy = 380 + Math.floor(i / 2) * 260;
     x.fillStyle = 'rgba(150,166,232,.08)'; x.beginPath(); x.roundRect(cx, cy, 440, 230, 28); x.fill();
     x.fillStyle = '#8990b0'; F(600, 30); x.fillText(a, cx + 34, cy + 60); x.fillStyle = '#eceefb'; F(800, 96); x.fillText(String(b), cx + 34, cy + 160); x.fillStyle = '#f1cf86'; F(600, 28); x.fillText(String(d), cx + 34, cy + 205); });
@@ -145,6 +146,29 @@ $('#pgnExport').onclick = () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `nextmove-games-${A.today()}.pgn`; document.body.appendChild(a); a.click(); a.remove();
   if (lim && s.games.length > 20) A.toast('Downloaded your last 20 games. Plus downloads your whole history.');
 };
+/* ---------- NextMove Rating: one tile per online pool, and a chart per pool ---------- */
+function onlineTiles() {
+  const on = A.onlineRatings ? A.onlineRatings() : {};
+  return ['bullet', 'blitz', 'rapid'].filter(k => on[k] && on[k].n).map(k => [`${NMRating.POOLS[k]} rating`, `${on[k].r}${(on[k].rd || 0) > NMRating.PROV_RD ? '?' : ''}`, `±${Math.round(on[k].rd || 0)} · ${on[k].n} rated game${on[k].n === 1 ? '' : 's'} online${on[k].best ? ` · best ${on[k].best}` : ''}`]);
+}
+const RC = { pool: null, online: null, loading: false };
+async function loadOnlineHist() {
+  if (RC.online || RC.loading || !window.NM_WEB || !window.NM_USER || !NM_USER() || !window.NM_API) return;
+  RC.loading = true; try { RC.online = (await NM_API('/ratings')).hist || {}; } catch (e) { RC.online = {}; } RC.loading = false; ratingChart();
+}
+function ratingChart() {
+  const s = S(); const series = {};
+  for (const k of ['bullet', 'blitz', 'rapid']) if (RC.online && (RC.online[k] || []).length) series[k] = RC.online[k].map(h => h.r);
+  if (s.elo && (s.elo.hist || []).length) series.bots = s.elo.hist.map(h => h.r);
+  series.puzzles = s.puz.hist.map(h => h.r);
+  const keys = Object.keys(series); if (!keys.includes(RC.pool)) RC.pool = keys.find(k => k !== 'puzzles' && series[k].length >= 2) || 'puzzles';
+  const seg = $('#rpools'); if (seg) { seg.hidden = keys.length < 2; seg.innerHTML = keys.map(k => `<button type="button" class="${k === RC.pool ? 'on' : ''}" data-pool="${k}">${NMRating.POOLS[k]}</button>`).join(''); }
+  const title = { puzzles: 'Puzzle rating', bots: 'Rating vs bots' }[RC.pool] || `${NMRating.POOLS[RC.pool]} rating`;
+  const t = $('#rtitle'); if (t) t.textContent = title;
+  line($('#rchart'), series[RC.pool], title);
+  loadOnlineHist();
+}
+document.addEventListener('click', e => { const b = e.target.closest('#rpools [data-pool]'); if (b) { RC.pool = b.dataset.pool; ratingChart(); } });
 function line(svg, vals, label) {
   const W = svg.clientWidth, H = svg.clientHeight; if (!W) return;
   if (vals.length < 2) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" class="gt">Not enough data yet</text>`; return; }

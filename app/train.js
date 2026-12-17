@@ -266,20 +266,21 @@ function puzzle(p) {
     T.lock = false;
   };
 }
+const PUZ_RD = 75;   // a puzzle's rating is known fairly well
 function fail() {
   if (T.failed || T.run) return; T.failed = true;
   if (T.p.mine) { T.p.tries++; K.save(); return; }
-  const s = S(); const p = T.p; const e = 1 / (1 + 10 ** ((p.rating - s.puz.r) / 400)); s.puz.r += 24 * (0 - e);
-  s.puz.done[p.id] = 0; s.puz.hist.push({ t: Date.now(), r: Math.round(s.puz.r), ok: 0 }); A.tick(); K.save();
+  const s = S(); const p = T.p; const p0 = s.puz.r; NMRating.apply(s.puz, [{ r: p.rating, rd: PUZ_RD, s: 0 }]);
+  s.puz.done[p.id] = 0; s.puz.hist.push({ t: Date.now(), r: Math.round(s.puz.r), p0, ok: 0 }); A.tick(); K.save();
 }
 function solved(fen, u) {
   const s = S(); const p = T.p; T.lock = true; A.sound('good');
   if (T.run) { T.run.n++; A.tick(); K.save(); runMeta(); if (T.run.kind === 'rush') $('#tTitle').textContent = `Rush · ${T.run.n}`; else $('#tTitle').textContent = `Streak · ${T.run.n}`; setTimeout(() => nextRun(), 500); return; }
   let delta = 0;
   if (p.mine) { p.tries++; if (!T.failed) p.solved++; p.last_t = Date.now(); A.tick(); A.track('puzzle'); K.save(); fb('ok', T.failed ? 'Solved' : 'Solved first try', [K.describeBest(p.fen, { move: p.sol[0], pv: p.sol }).text, `From your game ${esc(p.src)}.`], ''); tools({ next: true }); T.next = () => puzzle(T.pick()); return; }
-  A.track('puzzle'); if (!T.failed) { const e = 1 / (1 + 10 ** ((p.rating - s.puz.r) / 400)); delta = 24 * (1 - e); s.puz.r += delta; s.puz.done[p.id] = 1; s.puz.hist.push({ t: Date.now(), r: Math.round(s.puz.r), ok: 1 }); A.tick(); K.save(); }
+  A.track('puzzle'); if (!T.failed) { delta = NMRating.apply(s.puz, [{ r: p.rating, rd: PUZ_RD, s: 1 }]); s.puz.done[p.id] = 1; s.puz.hist.push({ t: Date.now(), r: Math.round(s.puz.r), p0: Math.round(s.puz.r - delta), ok: 1 }); A.tick(); K.save(); }
   const db = K.describeBest(p.fen, { move: p.sol[0], pv: p.sol });
-  fb('ok', T.failed ? 'Solved (no rating change)' : `Solved · +${Math.round(delta)}`, [`Theme: ${p.theme}.`, db.text, K.plainMode() ? '' : `Line: ${K.pvSan(p.fen, p.sol, 8)}`], '', db.shows, () => show(fen, { last: u }));
+  fb('ok', T.failed ? 'Solved (no rating change)' : `Solved · +${Math.round(delta)}${NMRating.prov(s.puz) ? ' · rating still settling' : ''}`, [`Theme: ${p.theme}.`, db.text, K.plainMode() ? '' : `Line: ${K.pvSan(p.fen, p.sol, 8)}`], '', db.shows, () => show(fen, { last: u }));
   tools({ next: true }); T.next = () => puzzle(T.pick()); A.renderMe();
 }
 async function solution() {

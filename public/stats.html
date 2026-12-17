@@ -201,7 +201,7 @@ function drawUsers() {
   $('#ucount').textContent = `${list.length} of ${S.users.length} accounts`;
   $('#ul').innerHTML = list.length ? list.map(u => `<div class="u">
       <div class="av">${esc(u.username[0].toUpperCase())}</div>
-      <div class="nm"><b>${esc(u.username)}</b><small>${u.email ? esc(u.email) : 'no email saved'}</small></div>
+      <div class="nm"><b>${esc(u.username)}</b><small>${u.email ? esc(u.email) : 'no email saved'}${u.ratings ? ` · ${esc(u.ratings.split(' ').map(x => { const [p, r, n] = x.split(':'); return `${p[0].toUpperCase() + p.slice(1)} ${r} (${n})`; }).join(' · '))}` : ''}</small></div>
       <div class="cell hideM">${new Date(u.created).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}<em>joined</em></div>
       <div class="cell hideM">${ago(u.last_save)}<em>last active</em></div>
       <div class="plan">${u.admin ? '<span class="tag t-admin">Admin</span>' : ''}${u.plus ? '<span class="tag t-plus">Plus</span>' : '<span class="tag t-free">Free</span>'}${u.founder ? '<span class="tag t-founder">Founder</span>' : ''}<small>${u.admin ? 'full access' : u.comp ? 'free Plus' : u.plus ? 'paid' : ''}</small></div>

@@ -134,7 +134,7 @@ function summary(R = RS) {
 function gr(c) {
   const accs = R.moves.map((m, i) => m.color === c && R.cls[i] && !['book', 'forced'].includes(R.cls[i].cls) ? K.moveAcc(R.cls[i].loss) : null);
   const elo = x => { const v = parseInt(R.headers[x === 'w' ? 'WhiteElo' : 'BlackElo'], 10); return isFinite(v) && v > 0 ? v : null; };
-  const mine = S().elo ? S().elo.r : null;
+  const mine = S().elo && !NMRating.prov(S().elo) ? S().elo.r : null;   // a provisional rating isn't an anchor yet
   const prior = elo(c) || (R.me === c && mine) || 1200; const opp = elo(c === 'w' ? 'b' : 'w');
   return A.gameRating({ accs, prior, opp, known: !!(elo(c) || (R.me === c && mine)) });
 }
@@ -304,6 +304,34 @@ function renderImp() {
     return `<button class="imp" data-gid="${esc(g.id)}"><span class="res ${r}">${{ w: 'W', l: 'L', d: '½', u: '…' }[r]}</span><span><b>vs ${esc(opp)}${oppR ? ` (${oppR})` : ''}</b><small>${esc(g.time || '')} · ${esc(g.date || '')} · you played ${g.me === 'w' ? 'White' : 'Black'}</small></span><em class="${reviewedGid(g.id) ? 'done' : ''}">${reviewedGid(g.id) ? 'Reviewed' : 'Review'}</em></button>`;
   }).join('')}</div>`;
 }
+/* Start NextMove Rating from your chess.com or Lichess rating, while yours is still provisional.
+   Lichess numbers run 200–400 higher at club level, so they're converted down first. */
+function seedFrom(games, site) {
+  const order = ['rapid', 'blitz', 'classical', 'bullet', 'daily', 'correspondence'];
+  const mine = games.map(g => ({ time: String(g.time || '').toLowerCase(), r: +(g.me === 'w' ? g.whiteElo : g.blackElo) })).filter(x => x.r > 0);
+  if (!mine.length) return null;
+  mine.sort((a, b) => (order.indexOf(a.time) + 9) % 9 - (order.indexOf(b.time) + 9) % 9);   // newest first within a time class (lists come newest first)
+  const x = mine[0]; const r = site === 'lichess' ? NMRating.fromLichess(x.r) : x.r;
+  return { raw: x.r, r, time: x.time || 'recent' };
+}
+function offerSeed() {
+  const s = S(), R = NMRating; if (s.eloSeed || (s.elo && !R.prov(s.elo))) return;
+  const sd = seedFrom(IMP.games, IMP.site); if (!sd) return;
+  const site = IMP.site === 'lichess' ? 'Lichess' : 'chess.com';
+  const box = document.createElement('div'); box.className = 'fb'; box.style.marginTop = '12px';
+  box.innerHTML = `<b>Start your NextMove rating at ${sd.r}?</b><p class="small mute" style="margin:4px 0 8px">That's your ${esc(site)} ${esc(sd.time)} rating${IMP.site === 'lichess' ? ` (${sd.raw} on Lichess, which runs higher than chess.com)` : ''}. It stays provisional for a few games while NextMove checks it.</p><div class="row"><button class="btn" type="button" data-seed="yes">Start from ${sd.r}</button><button class="btn sec" type="button" data-seed="no">No thanks</button></div>`;
+  box.onclick = e => {
+    const b = e.target.closest('[data-seed]'); if (!b) return;
+    const st = S(); st.eloSeed = { site: IMP.site, raw: sd.raw, r: sd.r, t: Date.now() };
+    if (b.dataset.seed === 'yes') {
+      const hist = (st.elo && st.elo.hist) || [];
+      st.elo = { ...R.fresh(sd.r, 150), n: 5, t: Date.now(), hist: [...hist, { t: Date.now(), r: sd.r, rd: 150, seed: IMP.site }] };
+      A.toast(`Your rating vs bots now starts at ${sd.r}.`); A.refresh && A.refresh();
+    }
+    K.save(); box.remove();
+  };
+  $('#impOut').prepend(box);
+}
 function keepImported(g) {
   const s = S(); if (!s.games.some(x => x.id === g.id)) { s.games.push({ id: g.id, pgn: g.pgn, date: g.date || A.today(), white: g.white, black: g.black, result: g.result, src: 'import', me: g.me, site: g.site }); s.games = s.games.slice(-60); }
 }
@@ -314,7 +342,7 @@ $('#impForm').onsubmit = async e => {
     const r = await fetch(`/api/import?site=${IMP.site}&user=${encodeURIComponent(user)}`); const d = await r.json();
     if (!r.ok) throw new Error(d.error || 'Could not load games.');
     IMP.games = d.games || []; S().imp = { site: IMP.site, user }; K.save(); A.track('import');
-    if (!IMP.games.length) $('#impOut').innerHTML = '<p class="small mute" style="margin-top:10px">No recent standard games found for that player.</p>'; else renderImp();
+    if (!IMP.games.length) $('#impOut').innerHTML = '<p class="small mute" style="margin-top:10px">No recent standard games found for that player.</p>'; else { renderImp(); offerSeed(); }
   } catch (err) { $('#impOut').innerHTML = `<p class="small" style="margin-top:10px;color:var(--no)">${esc(err.message)}</p>`; }
   finally { $('#impBtn').disabled = false; }
 };

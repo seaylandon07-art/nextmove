@@ -39,7 +39,7 @@
       const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/room/' + encodeURIComponent(name);
       const open = () => {
         ws = new WebSocket(url);
-        ws.onopen = () => { if (presence) ws.send(JSON.stringify({ t: 'presence', p: presence })); queue.splice(0).forEach(m => ws.send(m)); };
+        ws.onopen = () => { if (token) ws.send(JSON.stringify({ t: 'auth', tok: token })); if (presence) ws.send(JSON.stringify({ t: 'presence', p: presence })); queue.splice(0).forEach(m => ws.send(m)); };
         ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (er) { return; } if (m.t === 'peers' && onPeers) onPeers(m.peers); if (m.t === 'emit' && subs[m.topic]) subs[m.topic](m.data); };
         ws.onclose = () => { if (!closed) setTimeout(open, 1500); };
       };
@@ -182,6 +182,8 @@
   window.NM_ADMIN = () => !!(user && user.admin);
   window.NM_READY = () => ready;
   window.NM_API = api;
+  window.NM_TOKEN = () => token;
+  window.NM_RATINGS = () => (user && user.ratings) || null;   // online NextMove Ratings, from the server
   window.NM_REFRESH_ME = async () => { try { user = (await api('/me')).user; } catch (e) { } renderBadge(); window.A && A.refresh && A.refresh(); return user; };
   window.addEventListener('load', async () => {
     const foot = document.querySelector('.sidefoot');

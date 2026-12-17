@@ -24,3 +24,9 @@ CREATE TABLE IF NOT EXISTS daily_results (day TEXT NOT NULL, user_id TEXT NOT NU
 CREATE TABLE IF NOT EXISTS pageviews (id TEXT PRIMARY KEY, t INTEGER NOT NULL, day TEXT NOT NULL, site TEXT NOT NULL, path TEXT, src TEXT, camp TEXT, country TEXT, device TEXT, v TEXT, dur INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS pageviews_day ON pageviews (day, site);
 CREATE TABLE IF NOT EXISTS pv_salt (day TEXT PRIMARY KEY, salt TEXT NOT NULL);
+
+-- 2026-12-17: NextMove Rating (Glicko-2). Online pools (bullet, blitz, rapid) live here, judged by the game room.
+CREATE TABLE IF NOT EXISTS ratings (user_id TEXT NOT NULL, pool TEXT NOT NULL, r REAL NOT NULL, rd REAL NOT NULL, vol REAL NOT NULL, n INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL, best INTEGER, PRIMARY KEY (user_id, pool));
+CREATE TABLE IF NOT EXISTS rated_games (id TEXT PRIMARY KEY, t INTEGER NOT NULL, pool TEXT NOT NULL, tc TEXT, white_id TEXT NOT NULL, black_id TEXT NOT NULL, white_name TEXT, black_name TEXT, result TEXT NOT NULL, reason TEXT, plies INTEGER, white_before INTEGER, black_before INTEGER, white_after INTEGER, black_after INTEGER, pgn TEXT);
+CREATE INDEX IF NOT EXISTS rated_games_white ON rated_games (white_id, t);
+CREATE INDEX IF NOT EXISTS rated_games_black ON rated_games (black_id, t);

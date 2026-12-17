@@ -125,7 +125,7 @@ function render() {
         <div class="pav"><img src="${K.PIECE['w' + t[2]]}" alt=""><em>${l.L}</em></div>
         <div class="pwho"><b>${esc(nm)}${A.paywall && A.paywall() && A.plus() ? '<span class="pbadge">Plus</span>' : ''}</b><span>${t[1]} · level ${l.L}${next ? ` · ${next[1]} at level ${next[0]}` : ''}</span>
           <div class="xpbar"><i style="width:${(l.into / l.need * 100).toFixed(1)}%"></i></div><small>${l.into} / ${l.need} XP to level ${l.L + 1} · ${s.xp.t.toLocaleString()} XP total</small></div>
-        <div class="pnums"><div><b>${s.elo ? s.elo.r : '–'}</b><small>Play</small></div><div><b>${Math.round(s.puz.r)}</b><small>Puzzles</small></div><div><b>${got.length}/${AWARDS.length}</b><small>Awards</small></div></div>
+        <div class="pnums"><div><b>${s.elo ? NMRating.fmt(s.elo) : '–'}</b><small>vs Bots</small></div><div><b>${NMRating.fmt(s.puz)}</b><small>Puzzles</small></div><div><b>${got.length}/${AWARDS.length}</b><small>Awards</small></div></div>
       </div>
       <div class="pacts">${window.NM_WEB ? '<button class="btn sec" id="profLink" type="button">Share profile</button>' : ''}<button class="btn sec" id="banBtn">Change banner</button></div>
       <div class="banpick" id="banPick" hidden>${BANNERS.filter(b => !['plus', 'founder'].includes(b.aw) || (A.paywall && A.paywall())).map(b => { const u = unlocked(s, b); return `<button class="bano${b.id === ban.id ? ' on' : ''}" data-ban="${b.id}" ${u ? '' : 'disabled'}><i style="background:${b.css.replace(/"/g, '&quot;')}"></i><span>${b.n}</span><small>${u ? (b.id === ban.id ? 'In use' : 'Unlocked') : b.aw === 'plus' ? 'NextMove Plus' : b.aw ? 'Award: ' + AWARDS.find(a => a.id === b.aw).n : 'Level ' + b.lv}</small></button>`; }).join('')}</div>

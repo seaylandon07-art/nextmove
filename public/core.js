@@ -9,9 +9,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------------- storage (local + cross-device sync) ---------------- */
 const KEY = 'kingside-v1';
-const DEF = () => ({ v: 1, t: 0, name: '', depth: 14, games: [], reviews: [], drills: [], conv: [], puz: { r: 1000, hist: [], done: {} }, eg: {}, op: {} });
+const DEF = () => ({ v: 1, t: 0, name: '', depth: 14, games: [], reviews: [], drills: [], conv: [], puz: { r: 800, rd: 300, vol: .06, n: 0, t: 0, hist: [], done: {} }, eg: {}, op: {} });
+// saves from before NextMove Rating: keep the old number as the starting point with a wide ±
+function migrate(x) { const R = window.NMRating; if (!R || !x) return x; R.ensure(x.puz, (x.puz.hist || []).length >= 20 ? 200 : 300); if (x.elo) R.ensure(x.elo, (x.elo.n || 0) >= 10 ? 200 : 300); return x; }
 let S = DEF();
 try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(DEF(), JSON.parse(raw)); } catch (e) { }
+migrate(S);
 let doc = null, saveT = null, syncState = 'local';
 const listeners = [];
 function save() {
@@ -32,7 +35,7 @@ async function initSync() {
     doc = db.collection('data/users/' + id).doc('state');
     const remote = unwrap(await doc.get());
     if (remote && remote.json) {
-      const R = Object.assign(DEF(), JSON.parse(remote.json));
+      const R = migrate(Object.assign(DEF(), JSON.parse(remote.json)));
       const empty = x => !x.games.length && !x.reviews.length && !x.drills.length && !x.puz.hist.length && !Object.keys(x.days || {}).length && !Object.keys(x.op || {}).length && !Object.keys(x.eg || {}).length;
       if ((R.t || 0) > (S.t || 0) || (empty(S) && !empty(R))) { S = R; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } listeners.forEach(f => f()); }
       else save();

@@ -384,7 +384,8 @@ label.chk{display:flex;align-items:center;gap:9px;font-size:14px;color:var(--ink
 .today:empty{display:none}
 .tcard{display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:20px;background:linear-gradient(180deg,rgba(150,166,232,.08),rgba(150,166,232,.03));box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px var(--line);text-decoration:none;color:inherit;border:0;text-align:left;cursor:pointer;font:inherit;transition:background .2s,transform .15s var(--out)}
 .tcard:hover{background:rgba(150,166,232,.11)}.tcard:active{transform:scale(.98)}
-.tcard .big{font-size:38px;font-weight:600;font-stretch:78%;line-height:1;font-variant-numeric:tabular-nums;min-width:48px}
+.tcard .big .q{font-style:normal;font-size:.55em;color:var(--mute);margin-left:1px;vertical-align:.55em}
+.tcard .big{white-space:nowrap;font-size:38px;font-weight:600;font-stretch:78%;line-height:1;font-variant-numeric:tabular-nums;min-width:48px}
 .tcard small{display:block;color:var(--mute);font-size:13px}.tcard b{display:block;font-size:15px;font-weight:600}
 .tcard.hot{background:radial-gradient(circle at 0% 0%,rgba(241,207,134,.16),transparent 70%),linear-gradient(180deg,rgba(150,166,232,.08),rgba(150,166,232,.03));box-shadow:inset 0 0 0 1px rgba(241,207,134,.35)}
 .tcard.hot .big{color:var(--acc2)}
@@ -944,7 +945,7 @@ body.streamer #meCard{visibility:hidden}
   <div class="panel"><div class="ph"><h2>Friends</h2></div><section id="friends"></section></div>
   <div class="panel week" style="grid-column:1/-1"><div class="ph"><h2>Your week</h2><span class="sp small mute" id="weekNote"></span></div><section><div class="wk" id="week"></div><p class="wfocus" id="weekFocus"></p></section></div>
   <div class="stats" id="stats"></div>
-  <div class="panel card"><div class="ph"><h2>Puzzle rating</h2></div><section><div class="fig"><svg id="rchart"></svg></div></section></div>
+  <div class="panel card"><div class="ph"><h2 id="rtitle">Puzzle rating</h2><div class="seg" id="rpools" hidden></div></div><section><div class="fig"><svg id="rchart"></svg></div></section></div>
   <div class="panel card"><div class="ph"><h2>Accuracy in your games</h2></div><section><div class="fig"><svg id="achart"></svg></div></section></div>
   <div class="panel" style="grid-column:1/-1"><div class="ph"><h2>Activity</h2><span class="sp small mute" id="calNote"></span></div><section><div class="cal" id="cal"></div></section></div>
   <div class="panel"><div class="ph"><h2>Where your mistakes happen</h2></div><section id="phases"></section></div>
@@ -982,6 +983,7 @@ body.streamer #meCard{visibility:hidden}
 </div>
 <div id="toast" hidden></div>
 <script src="chess.js"></script>
+<script src="rating.js"></script>
 <script src="core.js"></script>
 <script src="explain.js"></script>
 <script src="pieces.js"></script>

@@ -101,7 +101,7 @@ function pickLine(botColor) {
 }
 function startGame(opts = {}) {
   saveUnfinished();
-  P.pre = null; P.g = new Chess(); P.gid = A.uid(); P.hcapNow = null; P.coach = null; P.coachLog = []; P.coachAcc = []; P.eloDelta = null; P.over = false; P.result = null; P.evalLine = null; P.hint = null; P.thinking = false;
+  P.pre = null; P.g = new Chess(); P.gid = A.uid(); P.hcapNow = null; P.coach = null; P.coachLog = []; P.coachAcc = []; P.eloDelta = null; P.eloBefore = null; P.placeN = null; P.placed = null; if (P.online) P.online.ratedMsg = null; P.over = false; P.result = null; P.evalLine = null; P.hint = null; P.thinking = false;
   if (P.mode === 'local') P.me = 'w';
   else if (P.mode === 'online') P.me = opts.color;
   else P.me = opts.color || (P.color === 'r' ? (Math.random() < .5 ? 'w' : 'b') : P.color);
@@ -261,7 +261,7 @@ async function coachMove(fen, u, color, ply) {
   if (!good && pre.lines[0] && pre.lines[0].move) text += ` Better was ${K.moveName(fen, pre.lines[0].move)}.${P.mode === 'bot' ? ' Use Takeback to try again.' : ''}`;
   P.coach = { ply, cls: cl.cls, sq: u.slice(2, 4), head, text, good };
   P.coachLog[ply] = cl.cls; P.coachAcc[ply] = ['book', 'forced'].includes(cl.cls) ? null : K.moveAcc(cl.loss);
-  if (P.over) showRatings();
+  if (P.over) { placement(); showRatings(); }
   drawCoach(); render();
 }
 function drawCoach() {
@@ -275,22 +275,54 @@ function drawCoach() {
 $('#coachBtn').onclick = () => { const u = A.ui(); u.coach = u.coach === false; K.save(); $('#coachBtn').classList.toggle('on', u.coach !== false); if (u.coach !== false) warmCoach(); drawCoach(); render(); };
 /* ---------- ratings at the end of a game ---------- */
 function myAcc() { const a = P.coachAcc.filter(x => x != null); return a.length >= 4 ? K.gameAcc(a) : null; }
-function myGameRating() { const s = S(); const prior = s.elo ? s.elo.r - (P.eloDelta || 0) : 1000; return A.gameRating({ accs: P.coachAcc, prior, opp: botObj().r }); }
+// game rating anchors to your rating, except while it's provisional (then the moves speak for themselves)
+function myGameRating() { const s = S(), R = NMRating; const before = P.eloBefore || s.elo; const prior = before ? before.r : R.START; return A.gameRating({ accs: P.coachAcc, prior, opp: botObj().r, known: !!before && !R.prov(before) }); }
+const BOT_RD = 60;   // bots play at a known strength
+/* NextMove Rating vs bots (Glicko-2). Online ratings are worked out on the server, never here. */
 function applyElo(res) {
-  const rated = P.mode === 'bot' || (P.mode === 'online' && P.online && P.online.oppR && P.g.history().length >= 2);   // aborted online games don't count
-  if (!rated) return;
-  const s = S(); s.elo = s.elo || { r: 1000, n: 0, hist: [] };
-  const opp = P.mode === 'bot' ? botObj().r : P.online.oppR; const score = res === '1/2-1/2' ? .5 : (res === '1-0') === (P.me === 'w') ? 1 : 0;
-  const exp = 1 / (1 + Math.pow(10, (opp - s.elo.r) / 400)); const k = s.elo.n < 10 ? 40 : 24;
-  const d = Math.round(k * (score - exp)); s.elo.r += d; s.elo.n++; s.elo.hist.push({ t: Date.now(), r: s.elo.r, opp, score }); s.elo.hist = s.elo.hist.slice(-200);
-  P.eloDelta = d; K.save();
+  P.eloBefore = null; P.eloDelta = null; P.placeN = null;
+  if (P.mode !== 'bot') return;
+  const s = S(), R = NMRating; s.elo = R.ensure(s.elo || R.fresh());
+  s.elo.hist = s.elo.hist || [];
+  P.eloBefore = { r: s.elo.r, rd: s.elo.rd, vol: s.elo.vol, n: s.elo.n, t: s.elo.t };
+  const opp = botObj().r; const score = res === '1/2-1/2' ? .5 : (res === '1-0') === (P.me === 'w') ? 1 : 0;
+  R.apply(s.elo, [{ r: opp, rd: BOT_RD, s: score }]);
+  if (R.placeWeight(P.eloBefore.n) > 0) P.placeN = P.eloBefore.n;   // first 5 games: how well you played counts too, once the coach has seen every move
+  s.elo.hist.push({ t: Date.now(), r: s.elo.r, p0: P.eloBefore.r, rd: s.elo.rd, opp, score }); s.elo.hist = s.elo.hist.slice(-200);
+  P.eloDelta = s.elo.r - P.eloBefore.r; K.save(); placement();
 }
+// Accuracy-informed placement: needs a verdict on every one of your moves
+function placement() {
+  if (P.placeN == null || !P.over || P.mode !== 'bot') return;
+  const mine = P.g.history({ verbose: true }).map((m, i) => m.color === P.me ? i + 1 : 0).filter(Boolean);
+  if (mine.some(ply => !P.coachLog[ply])) return;
+  const gr = myGameRating(); const n = P.placeN; P.placeN = null; if (gr == null) return;
+  const s = S(); const d = NMRating.place(s.elo, gr, n); if (!d) return;
+  P.eloDelta += d; const h = s.elo.hist[s.elo.hist.length - 1]; if (h) h.r = s.elo.r; P.placed = { gr, d }; K.save(); showRatings(); A.refresh && A.refresh();
+}
+function undoRating() {
+  const s = S(); if (!P.eloBefore || !s.elo) return;
+  Object.assign(s.elo, P.eloBefore); (s.elo.hist || []).pop(); P.eloBefore = null; P.eloDelta = null; P.placeN = null; P.placed = null;
+}
+const sgn = d => d == null ? '' : d > 0 ? `+${d}` : d < 0 ? `${d}` : '±0';
 function showRatings() {
-  const el = $('#overRatings'); if (!el) return;
-  if (P.mode !== 'bot' && P.eloDelta == null) { el.hidden = true; return; }
-  const acc = myAcc(); const gr = myGameRating(); const s = S(); const d = P.eloDelta;
+  const el = $('#overRatings'); if (!el) return; const R = NMRating;
+  const online = P.mode === 'online' && P.online && P.online.ranked;
+  if (P.mode !== 'bot' && !online) { el.hidden = true; return; }
   el.hidden = false;
-  el.innerHTML = `<div><small>Game rating</small><b>${gr ?? '–'}</b><span>${gr == null ? (P.coachAcc.filter(x => x != null).length < 6 ? 'Too short to rate' : 'Calculating…') : `${A.ccAcc(acc)}% accuracy`}</span></div><div><small>Your rating</small><b>${s.elo ? s.elo.r : '–'}</b><span class="${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d == null ? '' : d > 0 ? `+${d}` : d < 0 ? `${d}` : '±0'} vs ${P.mode === 'bot' ? `${esc(botObj().n)} (${botObj().r})` : esc((P.online && P.online.oppName) || 'your opponent')}</span></div>`;
+  if (online) {   // ratings for games against people come from the server once it has checked the game
+    const o = P.online, m = o.ratedMsg, pool = R.POOLS[R.pool(o.tc)];
+    const box = !o.rated ? `<small>${pool} rating</small><b>–</b><span>${window.NM_USER && NM_USER() ? 'Unrated: your opponent isn’t signed in' : 'Unrated: sign in to play rated games'}</span>`
+      : !m ? `<small>${pool} rating</small><b>…</b><span>Checking the game…</span>`
+      : m.aborted ? `<small>${pool} rating</small><b>${R.fmt(m.you)}</b><span>Game aborted, no rating change</span>`
+      : `<small>${pool} rating</small><b>${R.fmt(m.you)}</b><span class="${m.you.d > 0 ? 'up' : m.you.d < 0 ? 'down' : ''}">${sgn(m.you.d)} vs ${esc(o.oppName || 'your opponent')}${m.capped ? ' · halved: 4th+ game vs them today' : ''}</span>`;
+    el.innerHTML = `<div>${box}</div><div><small>Their rating</small><b>${m && !m.aborted ? R.fmt(m.opp) : '–'}</b><span>${m && !m.aborted ? sgn(m.opp.d) : ''}</span></div>`;
+    return;
+  }
+  const acc = myAcc(); const gr = myGameRating(); const s = S(); const d = P.eloDelta;
+  const prov = s.elo && R.prov(s.elo), n = s.elo ? s.elo.n : 0;
+  const note = P.placeN != null ? ' · placing you…' : P.placed ? ` · placed by how you played` : '';
+  el.innerHTML = `<div><small>Game rating</small><b>${gr ?? '–'}</b><span>${gr == null ? (P.coachAcc.filter(x => x != null).length < 6 ? 'Too short to rate' : 'Calculating…') : `${A.ccAcc(acc)}% accuracy`}</span></div><div><small>Rating vs bots${prov && n <= 5 ? ` · game ${n} of 5` : prov ? ' · provisional' : ''}</small><b title="${s.elo ? R.fmt(s.elo, { pm: true }) : ''}">${s.elo ? R.fmt(s.elo) : '–'}</b><span class="${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${sgn(d)} vs ${esc(botObj().n)} (${botObj().r})${note}</span></div>`;
 }
 $('#shareGame').onclick = async () => {
   if (!P.g) return; const n = names(); const h = P.g.history({ verbose: true }); const s = S(); const res = P.g.header().Result;
@@ -298,7 +330,7 @@ $('#shareGame').onclick = async () => {
   const acc = myAcc(); const gr = P.mode === 'bot' ? myGameRating() : null;
   const blob = await A.shareCard({ kicker: P.mode === 'bot' ? `vs ${botObj().n} (${botObj().r})` : 'Game', title: `${n.w} vs ${n.b}`, sub: $('#overText').textContent,
     fen: P.g.fen(), orient: P.me || 'w', last: h.length ? h[h.length - 1].from + h[h.length - 1].to : null,
-    cols: [{ name: P.mode === 'bot' ? 'You' : n.w, acc: acc != null ? A.ccAcc(acc) : null, rating: gr, me: true }, ...(P.mode === 'bot' && s.elo ? [{ name: 'Your rating', acc: null, rating: null, me: false, big: s.elo.r }] : [])].slice(0, 1),
+    cols: [{ name: P.mode === 'bot' ? 'You' : n.w, acc: acc != null ? A.ccAcc(acc) : null, rating: gr, me: true }, ...(P.mode === 'bot' && s.elo ? [{ name: 'Your rating', acc: null, rating: null, me: false, big: Math.round(s.elo.r) }] : [])].slice(0, 1),
     counts: ['brilliant', 'great', 'best', 'inaccuracy', 'mistake', 'blunder'].map(cls => ({ cls, n: cnt(cls) })) });
   if (blob) A.shareBlob(blob, 'nextmove-game.png', 'Just played on NextMove');
 };
@@ -389,7 +421,7 @@ $('#hintBtn').onclick = async () => {
 };
 $('#undoBtn').onclick = () => {
   if (!P.g || P.thinking || P.mode === 'online') return;
-  if (P.over) { P.over = false; $('#overBox').hidden = true; const s = S(); s.games = s.games.filter(g => g.id !== P.gid); if (P.eloDelta != null && s.elo) { s.elo.r -= P.eloDelta; s.elo.n--; s.elo.hist.pop(); P.eloDelta = null; } K.save(); }
+  if (P.over) { P.over = false; $('#overBox').hidden = true; const s = S(); s.games = s.games.filter(g => g.id !== P.gid); undoRating(); K.save(); }
   P.g.undo(); if (P.mode === 'bot' && P.g.turn() !== P.me && P.g.history().length) P.g.undo();
   if (P.mode === 'local') pb.orient = P.g.turn();
   P.hint = null; P.coach = null; P.pre = null; drawCoach(); render();
@@ -438,11 +470,12 @@ async function joinRoom(code) {
   gr = r.join('ks-' + code);
   gr.onPeers(peers => onPeers(Array.isArray(peers) ? peers : Object.values(peers || {})));
   try { gr.on('st', d => applyRemote(d)); } catch (e) { }
+  try { gr.on('rated', d => onRated(d)); } catch (e) { }
   return gr;
 }
 function myState() {
   const o = P.online; const nm = (S().name || 'Player').split(',')[0].trim() || 'Player';
-  return { k: 'ks', role: o.role, name: nm, r: myRating(), code: o.code, hostColor: o.hostColor, tc: o.tc, round: o.round || 0, started: !!o.started, pgn: P.g ? P.g.pgn() : '', ply: P.g ? P.g.history().length : 0, clocks: P.clocks ? { w: Math.round(P.clocks.w), b: Math.round(P.clocks.b) } : null, result: P.over ? (P.g.header().Result || '') : '', resultText: P.over ? P.result : '', t: Date.now() };
+  return { k: 'ks', role: o.role, name: nm, r: myRating(o.tc), code: o.code, hostColor: o.hostColor, tc: o.tc, round: o.round || 0, started: !!o.started, pgn: P.g ? P.g.pgn() : '', ply: P.g ? P.g.history().length : 0, clocks: P.clocks ? { w: Math.round(P.clocks.w), b: Math.round(P.clocks.b) } : null, result: P.over ? (P.g.header().Result || '') : '', resultText: P.over ? P.result : '', t: Date.now() };
 }
 function pushOnline() { if (!gr || !P.online) return; const st = myState(); try { gr.presence(st); } catch (e) { } try { gr.emit('st', st); } catch (e) { } }
 setInterval(() => { if (gr && P.online) { try { gr.presence(myState()); } catch (e) { } } }, 4000);
@@ -450,7 +483,7 @@ function onPeers(peers) {
   const o = P.online; if (!o) return;
   const others = peers.filter(p => !isYou(p)).map(peerState).filter(Boolean);
   const opp = others.find(s => s.role !== o.role);
-  if (opp) { o.oppName = opp.name + (opp.r ? ` (${opp.r})` : ''); if (opp.r && o.ranked) o.oppR = opp.r; }
+  if (opp && !o.ranked) o.oppName = opp.name + (opp.r ? ` (${opp.r})` : '');   // matchmade games keep the server's name and rating for them
   if (o.role === 'host') {
     if (opp && !o.started) { o.started = true; startGame({ color: o.hostColor, tc: o.tc }); pushOnline(); A.toast(`${opp.name} joined`); }
   }
@@ -475,9 +508,26 @@ function applyRemote(st) {
   if (st.result && !P.over && st.ply === P.g.history().length) endGame(st.result, st.resultText || 'Game over', true);
   else if (!P.over) checkEnd();
 }
+// the server judged a rated game: its result and both new ratings
+const REASON = { checkmate: (w, l) => `Checkmate · ${w} wins`, timeout: (w, l) => `${l} ran out of time`, resign: (w, l) => `${l} resigned`, stalemate: () => 'Stalemate · draw', repetition: () => 'Draw by repetition', insufficient: () => 'Draw · insufficient material', fifty: () => 'Draw · 50-move rule' };
+function onRated(d) {
+  const o = P.online; if (!o || !d || (d.round || 0) !== (o.round || 0)) return;
+  o.ratedMsg = d;
+  if (!d.aborted && d.you) { const s = S(); s.online = s.online || {}; s.online[d.pool] = { r: d.you.r, rd: d.you.rd, n: d.you.n, best: d.you.best, t: Date.now() }; K.save(); }
+  if (!P.over && P.g && d.result) {
+    const W = d.result === '1-0' ? 'White' : 'Black', L = W === 'White' ? 'Black' : 'White';
+    endGame(d.result, d.result === '1/2-1/2' && d.reason === 'timeout' ? 'Out of time · draw, nothing left to mate with' : (REASON[d.reason] || (() => 'Game over'))(W, L), true);
+  }
+  showRatings(); A.refresh && A.refresh();
+}
+A.onlineRatings = () => {   // newest of what this device saw and what the server last said
+  const a = S().online || {}, b = (window.NM_RATINGS && NM_RATINGS()) || {}, out = {};
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) out[k] = !a[k] ? b[k] : !b[k] ? a[k] : (a[k].n || 0) >= (b[k].n || 0) ? a[k] : b[k];
+  return out;
+};
 function leaveOnline() { if (gr) { try { gr.leave(); } catch (e) { } } gr = null; P.online = null; }
 /* ---------- matchmaking: play someone new (web build only) ---------- */
-function myRating() { const s = S(); return s.elo ? s.elo.r : Math.round(s.puz.r || 1000); }
+function myRating(tc) { const s = S(); const on = A.onlineRatings()[NMRating.pool(tc || P.tc)]; return on && on.n ? on.r : s.elo ? Math.round(s.elo.r) : Math.round(s.puz.r || NMRating.START); }
 let lob = null, seekT = null;
 function stopSeek() {
   const l = lob; lob = null; clearInterval(seekT); seekT = null;
@@ -487,10 +537,10 @@ function stopSeek() {
 A.findOpponent = () => {
   if (!window.NM_WEB) { A.toast('Matchmaking works on nextmove.gg'); return; }
   if (!TCS[P.tc]) { P.tc = '5+3'; renderSetup(); }
-  const tc = P.tc, r = myRating(), name = (S().name || '').split(',')[0].trim() || (window.NM_USER && window.NM_USER()) || 'Guest';
+  const tc = P.tc, r = myRating(tc), name = (S().name || '').split(',')[0].trim() || (window.NM_USER && window.NM_USER()) || 'Guest';
   stopSeek(); leaveOnline(); const t0 = Date.now();
   const ws = lob = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/lobby');
-  const seek = () => { if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'seek', tc, r, name })); };
+  const seek = () => { if (ws.readyState === 1) ws.send(JSON.stringify({ t: 'seek', tc, r, name, tok: window.NM_TOKEN ? NM_TOKEN() : null })); };
   ws.onopen = seek;
   ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (er) { return; } if (m.t === 'match' && lob === ws) { stopSeek(); startMatch(m); } };
   ws.onclose = () => { if (lob === ws) { stopSeek(); A.toast('Lost the connection to matchmaking. Try again.'); } };
@@ -500,9 +550,9 @@ A.findOpponent = () => {
 async function startMatch(m) {
   if (A.blocked && A.blocked().includes(m.opp.name)) { A.findOpponent(); return; }   // paired with someone you blocked: quietly search again
   if (!(await joinRoom(m.code))) return;
-  P.online = { role: m.role, code: m.code, hostColor: m.role === 'host' ? m.color : (m.color === 'w' ? 'b' : 'w'), tc: m.tc, round: 0, started: false, oppName: `${m.opp.name} (${m.opp.r})`, oppR: m.opp.r, ranked: true };
+  P.online = { role: m.role, code: m.code, hostColor: m.role === 'host' ? m.color : (m.color === 'w' ? 'b' : 'w'), tc: m.tc, round: 0, started: false, oppName: `${m.opp.name} (${m.opp.r})`, oppR: m.opp.r, ranked: true, rated: !!m.rated, oppGuest: !!m.opp.guest };
   try { gr.presence(myState()); } catch (e) { }
-  A.toast(`Opponent found: ${m.opp.name} (${m.opp.r})`);
+  A.toast(`Opponent found: ${m.opp.name} (${m.opp.r})${m.rated ? ` · rated ${NMRating.POOLS[NMRating.pool(m.tc)].toLowerCase()}` : ' · unrated'}`);
   setTimeout(() => { const o = P.online; if (o && o.code === m.code && !o.started) { A.toast('Your opponent didn’t connect. Searching again…'); leaveOnline(); A.findOpponent(); } }, 15000);
 }
 $('#seekBtn').onclick = () => A.findOpponent();

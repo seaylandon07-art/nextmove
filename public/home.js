@@ -42,7 +42,7 @@ function countUp(root) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   root.querySelectorAll('[data-n]').forEach(el => {
     const to = +el.dataset.n; if (!isFinite(to) || to <= 0) return; const t0 = performance.now(), d = 700;
-    const f = t => { const k = Math.min(1, (t - t0) / d); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); };
+    const f = t => { const k = Math.min(1, (t - t0) / d); el.innerHTML = Math.round(to * (1 - Math.pow(1 - k, 3))) + (k >= 1 && el.dataset.suf ? `<i class="q">${el.dataset.suf}</i>` : ''); if (k < 1) requestAnimationFrame(f); };
     requestAnimationFrame(f);
   });
 }
@@ -63,9 +63,13 @@ function renderToday() {
     const rv = s.reviews.filter(r => r.me).slice(-1)[0];
     if (rv) { const acc = A.ccAcc(rv.me === 'w' ? rv.accW : rv.accB); cards.push(`<a class="tcard" href="#review"><span class="big" data-n="${acc ?? 0}">${acc ?? '–'}</span><span><small>Last game accuracy</small><b>vs ${esc(rv.me === 'w' ? rv.black : rv.white)}</b></span></a>`); }
     if (A.levelInfo) { const L = A.levelInfo(), C2 = 2 * Math.PI * 22; cards.push(`<a class="tcard" href="#progress"><svg viewBox="0 0 52 52" class="ring"><circle cx="26" cy="26" r="22" class="rb"/><circle cx="26" cy="26" r="22" class="rf" style="stroke:#f1cf86" stroke-dasharray="${C2}" stroke-dashoffset="${C2 * (1 - L.into / L.need)}"/><text x="26" y="31" text-anchor="middle">${L.L}</text></svg><span><small>Level ${L.L} · ${esc(L.title)}</small><b>${L.need - L.into} XP to level ${L.L + 1}</b></span></a>`); }
-    if (s.elo) cards.push(`<a class="tcard" href="#play"><span class="big" data-n="${s.elo.r}">${s.elo.r}</span><span><small>Play rating</small><b>${s.elo.n} game${s.elo.n === 1 ? '' : 's'} vs bots</b></span></a>`);
-    const h = s.puz.hist; const wk = h.find(x => x.t > Date.now() - 7 * A.DAY); const dr = wk ? Math.round(s.puz.r - wk.r) : 0;
-    cards.push(`<button class="tcard" data-train="tactics"><span class="big" data-n="${Math.round(s.puz.r)}">${Math.round(s.puz.r)}</span><span><small>Puzzle rating</small><b>${dr ? `${dr > 0 ? '+' : ''}${dr} this week` : 'Solve to climb'}</b></span></button>`);
+    // NextMove Rating: your busiest online pool, then bots and puzzles. A "?" means still provisional.
+    const R = NMRating, q = '<i class="q">?</i>', big = p => `<span class="big" data-n="${Math.round(p.r)}" data-suf="${R.prov(p) ? '?' : ''}">${Math.round(p.r)}${R.prov(p) ? q : ''}</span>`;
+    const on = A.onlineRatings ? A.onlineRatings() : {}; const top = Object.keys(on).filter(k => on[k] && on[k].n).sort((a, b) => on[b].n - on[a].n)[0];
+    if (top) cards.push(`<a class="tcard" href="#play"><span class="big" data-n="${on[top].r}" data-suf="${on[top].prov || (on[top].rd || 0) > R.PROV_RD ? '?' : ''}">${on[top].r}${on[top].prov || (on[top].rd || 0) > R.PROV_RD ? q : ''}</span><span><small>${R.POOLS[top]} rating</small><b>${on[top].n} rated game${on[top].n === 1 ? '' : 's'} online</b></span></a>`);
+    if (s.elo) cards.push(`<a class="tcard" href="#play">${big(s.elo)}<span><small>Rating vs bots</small><b>${R.prov(s.elo) && s.elo.n < 5 ? `Placing you: game ${s.elo.n} of 5` : `${s.elo.n} game${s.elo.n === 1 ? '' : 's'} vs bots`}</b></span></a>`);
+    const h = s.puz.hist; const wk = h.find(x => x.t > Date.now() - 7 * A.DAY); const dr = wk ? Math.round(s.puz.r - (wk.p0 ?? wk.r)) : 0;
+    cards.push(`<button class="tcard" data-train="tactics">${big(s.puz)}<span><small>Puzzle rating</small><b>${dr ? `${dr > 0 ? '+' : ''}${dr} this week` : 'Solve to climb'}</b></span></button>`);
   } else {
     cards.push(`<a class="tcard hot" href="#play"><span class="big">1</span><span><small>Start here</small><b>Play your first game</b></span></a>`);
     cards.push(`<button class="tcard" data-scroll="dp"><span class="big">2</span><span><small>Two minutes</small><b>Solve today’s puzzle</b></span></button>`);

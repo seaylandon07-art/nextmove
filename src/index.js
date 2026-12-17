@@ -6,8 +6,13 @@
  *   GET/PUT /api/state                          the player's saved progress (one JSON blob)
  *   GET  /api/lobby                             WebSocket matchmaking: seek a game, get paired with a room code
  *   GET  /api/room/:code                        WebSocket room for an online game (Durable Object)
+ *   GET  /api/ratings                           your NextMove Ratings and their history (online pools)
  */
 import { DurableObject } from 'cloudflare:workers';
+import '../app/chess.js';     // same move rules as the browser
+import '../app/rating.js';    // same Glicko-2 as the browser
+const Chess = globalThis.Chess;
+const NMR = globalThis.NMRating;
 
 const SESSION_DAYS = 90;
 const MAX_STATE_BYTES = 900_000;
@@ -288,8 +293,9 @@ async function handleApi(request, env, url, ctx) {
   if (path === '/api/me' && method === 'GET') {
     const row = await env.DB.prepare('SELECT email, recovery_hash, plan, plan_until, founder, comp FROM users WHERE id = ?').bind(user.id).first();
     const plus = isAdmin(env, user.username) || !!row?.comp || (row?.plan === 'plus' && (row.plan_until || 0) > Date.now());
-    return json({ user: { id: user.id, username: user.username, email: row?.email || null, hasRecovery: !!row?.recovery_hash, plan: plus ? 'plus' : 'free', planUntil: row?.plan_until || null, founder: !!row?.founder, comp: !!row?.comp, admin: isAdmin(env, user.username) } });
+    return json({ user: { id: user.id, username: user.username, email: row?.email || null, hasRecovery: !!row?.recovery_hash, plan: plus ? 'plus' : 'free', planUntil: row?.plan_until || null, founder: !!row?.founder, comp: !!row?.comp, admin: isAdmin(env, user.username), ratings: pubAll(await getRatings(env, user.id)) } });
   }
+  if (path === '/api/ratings' && method === 'GET') return ratingsApi(env, user);
   if (path.startsWith('/api/admin/')) return admin(path, method, request, env, user);
   if (path === '/api/friends') return friends(method, request, env, user);
   if (path === '/api/report' && method === 'POST') {
@@ -376,17 +382,70 @@ export default {
   }
 };
 
+/* ---------- NextMove Rating (online pools: bullet, blitz, rapid) ----------
+ * The server owns online ratings. The game room records every move as each player makes it, replays
+ * them with the same rules as the browser, decides the result itself (board, resignation, or its own
+ * clock), and only then updates both ratings. Neither browser can report a win it didn't earn. */
+const clampN = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+async function userFromToken(env, token) {
+  if (!/^[0-9a-f]{64}$/.test(String(token || ''))) return null;
+  const row = await env.DB.prepare('SELECT u.id, u.username, s.expires FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?').bind(await sha256(token)).first();
+  return row && row.expires >= Date.now() ? { id: row.id, username: row.username } : null;
+}
+async function getRatings(env, userId) {
+  const r = await env.DB.prepare('SELECT pool, r, rd, vol, n, t, best FROM ratings WHERE user_id = ?').bind(userId).all();
+  const out = {}; for (const x of r.results || []) out[x.pool] = { r: x.r, rd: x.rd, vol: x.vol, n: x.n, t: x.t, best: x.best }; return out;
+}
+const pub = p => p ? { r: Math.round(p.r), rd: Math.round(NMR.rdNow(p)), n: p.n || 0, prov: NMR.prov(p), best: p.best || null } : null;
+const pubAll = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, pub(v)]));
+async function ratingsApi(env, user) {
+  const rows = await env.DB.prepare(`SELECT t, pool, result, white_id, white_name, black_name, white_after, black_after, white_before, black_before FROM rated_games
+    WHERE white_id = ? OR black_id = ? ORDER BY t DESC LIMIT 300`).bind(user.id, user.id).all();
+  const hist = {};
+  for (const g of (rows.results || []).reverse()) {
+    const w = g.white_id === user.id; (hist[g.pool] = hist[g.pool] || []).push({ t: g.t, r: w ? g.white_after : g.black_after, d: w ? g.white_after - g.white_before : g.black_after - g.black_before, opp: w ? g.black_name : g.white_name, res: g.result === '1/2-1/2' ? 'd' : (g.result === '1-0') === w ? 'w' : 'l' });
+  }
+  return json({ ratings: pubAll(await getRatings(env, user.id)), hist });
+}
+// every pool for a profile; the headline is the pool with the most games in the last 30 days
+async function profileRatings(env, userId, st) {
+  const pools = pubAll(await getRatings(env, userId)); const since = Date.now() - 30 * 864e5;
+  const c = await env.DB.prepare('SELECT pool, COUNT(*) AS n FROM rated_games WHERE t > ? AND (white_id = ? OR black_id = ?) GROUP BY pool').bind(since, userId, userId).all();
+  const recent = Object.fromEntries((c.results || []).map(x => [x.pool, x.n]));
+  if (st.elo && isFinite(st.elo.r)) { pools.bots = pub(NMR.ensure({ ...st.elo })); recent.bots = (st.elo.hist || []).filter(h => h.t > since).length; }
+  if (st.puz && isFinite(st.puz.r) && (st.puz.hist || []).length) { pools.puzzles = pub(NMR.ensure({ ...st.puz })); recent.puzzles = (st.puz.hist || []).filter(h => h.t > since).length / 10; }
+  const headline = Object.keys(pools).sort((a, b) => (recent[b] || 0) - (recent[a] || 0) || (pools[b].n || 0) - (pools[a].n || 0))[0] || null;
+  return { pools, headline };
+}
+const flipC = c => c === 'w' ? 'b' : 'w';
+const hostColorOf = (cfg, round) => round % 2 === 0 ? cfg.hostColor0 : flipC(cfg.hostColor0);
+const uciOf = m => m.from + m.to + (m.promotion || '');
+function replay(moves) { const c = new Chess(); for (const u of moves) c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); return c; }
+// can this side still checkmate? (a lone king, or king and one minor piece, can't)
+function canMate(board, color) {
+  const mine = board.board().flat().filter(p => p && p.color === color && p.type !== 'k');
+  return !(mine.length === 0 || (mine.length === 1 && (mine[0].type === 'n' || mine[0].type === 'b')));
+}
+const GRACE = 5000;   // extra time before the server calls a flag, so lag never costs anyone a game
+const LAG = 300;      // per move, time in transit isn't charged to the player
+
 /**
  * One Durable Object per game code. Everyone connected gets the full list of
  * peers' presence whenever it changes, and "emit" messages are relayed to the others.
+ * Rated games (set up by the Lobby) are also judged and rated here.
  * Uses WebSocket hibernation, so idle games cost nothing.
  */
 export class GameRoom extends DurableObject {
   async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === '/__setup' && request.method === 'POST') {   // only the Lobby can reach this path; players always arrive at /api/room/…
+      await this.ctx.storage.put('cfg', await request.json());
+      return new Response('ok');
+    }
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ id: crypto.randomUUID(), presence: null });
+    server.serializeAttachment({ id: crypto.randomUUID(), presence: null, uid: null });
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -411,6 +470,12 @@ export class GameRoom extends DurableObject {
     if (msg.t === 'presence' && msg.p && typeof msg.p === 'object') {
       ws.serializeAttachment({ ...me, presence: msg.p });
       this.broadcastPeers();
+      try { await this.judge(ws, msg.p); } catch (e) { console.error('judge', e); }
+    } else if (msg.t === 'auth') {   // who is on this socket (for rated games)
+      const u = await userFromToken(this.env, msg.tok).catch(() => null);
+      ws.serializeAttachment({ ...(ws.deserializeAttachment() || me), uid: u ? u.id : null });
+      const g = await this.ctx.storage.get('g');   // came back after the game ended: send the result again
+      if (u && g && g.done && g.rated && g.rated[u.id]) { try { ws.send(JSON.stringify({ t: 'emit', topic: 'rated', data: g.rated[u.id] })); } catch { } }
     } else if (msg.t === 'emit' && typeof msg.topic === 'string') {
       const out = JSON.stringify({ t: 'emit', topic: msg.topic, data: msg.data });
       for (const other of this.ctx.getWebSockets()) if (other !== ws) { try { other.send(out); } catch { } }
@@ -419,18 +484,132 @@ export class GameRoom extends DurableObject {
     }
   }
 
+  newRound(round, cfg) {
+    const t = NMR.TC[cfg.tc];
+    return { round, moves: [], clk: t ? { w: t[0] * 1000, b: t[0] * 1000 } : null, inc: t ? t[1] * 1000 : 0, turnAt: null, done: false };
+  }
+
+  // Take this player's new moves (only theirs, only legal ones), then see whether the game is over.
+  async judge(ws, st) {
+    const cfg = await this.ctx.storage.get('cfg'); if (!cfg || !cfg.rated) return;
+    const me = ws.deserializeAttachment();
+    const role = !me || !me.uid ? null : me.uid === cfg.host.id ? 'host' : me.uid === cfg.guest.id ? 'guest' : null;
+    if (!role) return;
+    let g = (await this.ctx.storage.get('g')) || this.newRound(0, cfg);
+    const round = +st.round || 0;
+    if (round !== g.round) {
+      if (role !== 'host' || round !== g.round + 1) return;
+      if (!g.done && g.moves.length) {   // a rematch started before this game ended: the host gave it up
+        await this.finish(g, cfg, hostColorOf(cfg, g.round) === 'w' ? '0-1' : '1-0', 'resign');
+      }
+      g = this.newRound(round, cfg); await this.ctx.storage.put('g', g);
+    }
+    if (g.done || (!st.pgn && !st.result)) return;
+    if ((+st.ply || 0) <= g.moves.length && !st.result) return;   // nothing new
+    const color = role === 'host' ? hostColorOf(cfg, g.round) : flipC(hostColorOf(cfg, g.round));
+    const sent = new Chess(); if (st.pgn && !sent.load_pgn(st.pgn)) return;
+    const theirs = sent.history({ verbose: true }).map(uciOf);
+    for (let i = 0; i < Math.min(theirs.length, g.moves.length); i++) if (theirs[i] !== g.moves[i]) return;   // not this game
+    const now = Date.now(); let first = true, flagged = false;
+    for (let i = g.moves.length; i < theirs.length; i++) {
+      if ((i % 2 === 0 ? 'w' : 'b') !== color) break;   // the opponent's moves only count when the opponent sends them
+      if (g.clk) {
+        if (i >= 1) { g.clk[color] -= first ? Math.max(0, now - g.turnAt - LAG) : 0; if (g.clk[color] < -GRACE) { flagged = true; break; } }
+        g.clk[color] += g.inc;
+      }
+      g.moves.push(theirs[i]); g.turnAt = now; first = false;
+    }
+    await this.ctx.storage.put('g', g);
+    const board = replay(g.moves);
+    if (flagged) return this.finish(g, cfg, canMate(board, flipC(color)) ? (color === 'w' ? '0-1' : '1-0') : '1/2-1/2', 'timeout');
+    if (board.in_checkmate()) return this.finish(g, cfg, board.turn() === 'w' ? '0-1' : '1-0', 'checkmate');
+    if (board.in_stalemate()) return this.finish(g, cfg, '1/2-1/2', 'stalemate');
+    if (board.in_threefold_repetition()) return this.finish(g, cfg, '1/2-1/2', 'repetition');
+    if (board.insufficient_material()) return this.finish(g, cfg, '1/2-1/2', 'insufficient');
+    if (board.in_draw()) return this.finish(g, cfg, '1/2-1/2', 'fifty');
+    // a player may end their own game (resign, or their own flag); a claimed win is checked by the server instead
+    const selfLoss = (color === 'w' && st.result === '0-1') || (color === 'b' && st.result === '1-0');
+    if (selfLoss) return this.finish(g, cfg, st.result, /time/i.test(st.resultText || '') ? 'timeout' : 'resign');
+    if (g.clk && g.moves.length) { const to = g.moves.length % 2 ? 'b' : 'w'; await this.ctx.storage.setAlarm(g.turnAt + g.clk[to] + LAG + GRACE); }
+  }
+
+  // the server's own clock: whoever is to move and out of time loses (or draws, if the other side can't mate)
+  async alarm() {
+    const cfg = await this.ctx.storage.get('cfg'); const g = await this.ctx.storage.get('g');
+    if (!cfg || !g || g.done || !g.moves.length || !g.clk) return;
+    const to = g.moves.length % 2 ? 'b' : 'w'; const left = g.clk[to] - (Date.now() - g.turnAt - LAG);
+    if (left > -GRACE) { await this.ctx.storage.setAlarm(Date.now() + left + GRACE + 50); return; }
+    const board = replay(g.moves); const win = flipC(to);
+    await this.finish(g, cfg, canMate(board, win) ? (win === 'w' ? '1-0' : '0-1') : '1/2-1/2', 'timeout');
+  }
+
+  async finish(g, cfg, result, reason) {
+    g.done = true; g.result = result; g.reason = reason; await this.ctx.storage.put('g', g);
+    await this.ctx.storage.deleteAlarm();
+    const hc = hostColorOf(cfg, g.round); const W = hc === 'w' ? cfg.host : cfg.guest, B = hc === 'w' ? cfg.guest : cfg.host;
+    const base = { round: g.round, result, reason, pool: cfg.pool };
+    if (g.moves.length < 2) {   // abort rule: games ending before move 2 don't count
+      g.rated = { [W.id]: { ...base, aborted: true }, [B.id]: { ...base, aborted: true } };
+    } else {
+      g.rated = await rateGame(this.env, { cfg, W, B, result, reason, moves: g.moves, base });
+    }
+    await this.ctx.storage.put('g', g);
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment(); const d = a && a.uid && g.rated[a.uid];
+      if (d) { try { ws.send(JSON.stringify({ t: 'emit', topic: 'rated', data: d })); } catch { } }
+    }
+  }
+
   async webSocketClose(ws) { try { ws.close(); } catch { } this.broadcastPeers(ws); }
   async webSocketError(ws) { this.broadcastPeers(ws); }
 }
 
+async function rateGame(env, { cfg, W, B, result, reason, moves, base }) {
+  const now = Date.now(), pool = cfg.pool;
+  const load = p => env.DB.prepare('SELECT r, rd, vol, n, t, best FROM ratings WHERE user_id = ? AND pool = ?').bind(p.id, pool).first();
+  const [rw, rb] = await Promise.all([load(W), load(B)]);
+  const pw = rw || NMR.fresh(W.seed || NMR.START), pb = rb || NMR.fresh(B.seed || NMR.START);
+  const sw = result === '1-0' ? 1 : result === '0-1' ? 0 : 0.5;
+  const nw = NMR.rate(pw, [{ r: pb.r, rd: NMR.rdNow(pb, now), s: sw }], now), nb = NMR.rate(pb, [{ r: pw.r, rd: NMR.rdNow(pw, now), s: 1 - sw }], now);
+  // repeat-opponent cap: after 3 rated games against the same person in a day, half the change
+  const day0 = new Date(now).setUTCHours(0, 0, 0, 0);
+  const prior = await env.DB.prepare('SELECT COUNT(*) AS n FROM rated_games WHERE t >= ? AND ((white_id = ? AND black_id = ?) OR (white_id = ? AND black_id = ?))').bind(day0, W.id, B.id, B.id, W.id).first();
+  const capped = (prior?.n || 0) >= 3;
+  for (const [n, p] of [[nw, pw], [nb, pb]]) {
+    if (capped) n.r = p.r + (n.r - p.r) / 2;
+    n.r = clampN(Math.round(n.r), 100, 3400); n.rd = Math.round(n.rd * 10) / 10; n.vol = Math.round(n.vol * 1e6) / 1e6;
+    n.best = n.rd <= NMR.PROV_RD ? Math.max(p.best || 0, n.r) : (p.best || null);
+  }
+  const board = replay(moves);
+  board.header('Event', 'NextMove rated game', 'Site', 'https://nextmove.gg', 'Date', new Date(now).toISOString().slice(0, 10).replace(/-/g, '.'), 'White', W.name, 'Black', B.name, 'Result', result, 'TimeControl', cfg.tc, 'WhiteElo', String(Math.round(pw.r)), 'BlackElo', String(Math.round(pb.r)));
+  const up = (id, n) => env.DB.prepare(`INSERT INTO ratings (user_id, pool, r, rd, vol, n, t, best) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(user_id, pool) DO UPDATE SET r = excluded.r, rd = excluded.rd, vol = excluded.vol, n = excluded.n, t = excluded.t, best = excluded.best`).bind(id, pool, n.r, n.rd, n.vol, n.n, now, n.best);
+  await env.DB.batch([up(W.id, nw), up(B.id, nb),
+    env.DB.prepare(`INSERT INTO rated_games (id, t, pool, tc, white_id, black_id, white_name, black_name, result, reason, plies, white_before, black_before, white_after, black_after, pgn)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(crypto.randomUUID(), now, pool, cfg.tc, W.id, B.id, W.name, B.name, result, reason, moves.length, Math.round(pw.r), Math.round(pb.r), nw.r, nb.r, board.pgn())]);
+  // sandbagging check: many quick losses in a day get flagged in the admin Reports tab (never an automatic action)
+  if (sw !== 0.5 && moves.length < 20 && (reason === 'resign' || reason === 'timeout')) {
+    const L = sw === 1 ? B : W; const since = now - 864e5;
+    const q = await env.DB.prepare(`SELECT COUNT(*) AS n FROM rated_games WHERE t > ? AND plies < 20 AND reason IN ('resign', 'timeout') AND ((white_id = ? AND result = '0-1') OR (black_id = ? AND result = '1-0'))`).bind(since, L.id, L.id).first();
+    if ((q?.n || 0) >= 5) {
+      const seen = await env.DB.prepare("SELECT id FROM reports WHERE target = ? AND reason = 'sandbagging' AND t > ?").bind(L.name, since).first();
+      if (!seen) await env.DB.prepare('INSERT INTO reports (t, by_user, target, reason, note) VALUES (?, ?, ?, ?, ?)').bind(now, 'NextMove', L.name, 'sandbagging', `${q.n} quick rated losses (under 10 moves each, by resigning or running out of time) in the last 24 hours. Check before acting.`).run();
+    }
+  }
+  const msg = (n, p, o, op) => ({ ...base, capped, you: { ...pub(n), d: n.r - Math.round(p.r) }, opp: { ...pub(o), d: o.r - Math.round(op.r) } });
+  return { [W.id]: msg(nw, pw, nb, pb), [B.id]: msg(nb, pb, nw, pw) };
+}
+
 /**
- * Matchmaking. Players send {t:'seek', tc, r, name}; waiting seeks live in each socket's attachment
- * (so hibernation keeps them). A pair is made when the time controls match and the rating gap fits a
- * window that widens the longer either player waits. Both get the same fresh room code and a colour,
+ * Matchmaking. Players send {t:'seek', tc, r, name, tok}; waiting seeks live in each socket's attachment
+ * (so hibernation keeps them). Signed-in players are paired on their server rating for that pool and play
+ * rated; anyone not signed in plays unrated. A pair is made when the time controls match and the rating gap
+ * fits a window that widens the longer either player waits. Both get the same fresh room code and a colour,
  * then play in a GameRoom exactly like a friend game.
  */
 const LOBBY_TCS = ['1+0', '3+2', '5+3', '10+0'];
 const ROOM_CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const ROOM_PREFIX = 'ks-';   // the app joins room 'ks-' + code (play.js joinRoom)
 export class Lobby extends DurableObject {
   async fetch() {
     const pair = new WebSocketPair();
@@ -444,27 +623,46 @@ export class Lobby extends DurableObject {
     if (typeof raw !== 'string' || raw.length > 2000) return;
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (m.t === 'ping') { ws.send('{"t":"pong"}'); return; }
-    if (m.t === 'cancel') { ws.serializeAttachment({ seek: null }); return; }
+    if (m.t === 'cancel') { ws.serializeAttachment({ ...(ws.deserializeAttachment() || {}), seek: null }); return; }
     if (m.t !== 'seek' || !LOBBY_TCS.includes(m.tc)) return;
+    // everything that waits on the database happens before pairing, so two seeks can't both take the same opponent
+    let att = ws.deserializeAttachment() || {};
+    const tokHash = m.tok ? await sha256(String(m.tok)) : null;
+    if (att.tokHash !== tokHash) { const u = m.tok ? await userFromToken(this.env, m.tok).catch(() => null) : null; att = { ...att, tokHash, uid: u ? u.id : null, uname: u ? u.username : null, rt: null }; }
+    const pool = NMR.pool(m.tc);
+    if (att.uid && (!att.rt || att.rt.pool !== pool)) {
+      const row = await this.env.DB.prepare('SELECT r FROM ratings WHERE user_id = ? AND pool = ?').bind(att.uid, pool).first();
+      att.rt = { pool, r: row ? Math.round(row.r) : null };
+    }
+    const clientR = clampN(Math.round(+m.r) || NMR.START, 100, 3200);
+    const r = att.uid && att.rt.r != null ? att.rt.r : clientR;
+    const name = att.uname || String(m.name || 'Player').replace(/[\u0000-\u001f]/g, '').slice(0, 24) || 'Player';
+    // first rated game in a pool starts from the player's rating vs bots (kept within 400–2000, wide ±)
+    const seed = att.uid && att.rt.r == null ? clampN(clientR, 400, 2000) : null;
     const prev = (ws.deserializeAttachment() || {}).seek;
-    const r = Math.max(100, Math.min(3200, Math.round(+m.r) || 1000));
-    const me = { tc: m.tc, r, name: String(m.name || 'Player').replace(/[\u0000-\u001f]/g, '').slice(0, 24) || 'Player', since: prev && prev.tc === m.tc ? prev.since : Date.now() };
+    const me = { tc: m.tc, r, name, uid: att.uid || null, seed, since: prev && prev.tc === m.tc ? prev.since : Date.now() };
     const now = Date.now(); let best = null, bestGap = Infinity;
     for (const other of this.ctx.getWebSockets()) {
       if (other === ws) continue;
       const a = other.deserializeAttachment(); if (!a || !a.seek || a.seek.tc !== me.tc) continue;
+      if (me.uid && a.seek.uid === me.uid) continue;   // never against yourself in another tab
       const waited = Math.max(now - a.seek.since, now - me.since) / 1000;
       const gap = Math.abs(a.seek.r - me.r), window = 150 + waited * 25;   // ±150 at once, anyone after about a minute
       if (gap <= window && gap < bestGap) { best = other; bestGap = gap; }
     }
-    if (!best) { ws.serializeAttachment({ seek: me }); ws.send('{"t":"waiting"}'); return; }
-    const opp = best.deserializeAttachment().seek;
-    best.serializeAttachment({ seek: null }); ws.serializeAttachment({ seek: null });
+    if (!best) { ws.serializeAttachment({ ...att, seek: me }); ws.send('{"t":"waiting"}'); return; }
+    const oa = best.deserializeAttachment(); const opp = oa.seek;
+    best.serializeAttachment({ ...oa, seek: null }); ws.serializeAttachment({ ...att, seek: null });
     const bytes = crypto.getRandomValues(new Uint8Array(8)); let code = 'm';
     for (const b of bytes) code += ROOM_CH[b % ROOM_CH.length];
     const hostWhite = crypto.getRandomValues(new Uint8Array(1))[0] < 128;
-    try { best.send(JSON.stringify({ t: 'match', code, role: 'host', color: hostWhite ? 'w' : 'b', tc: me.tc, opp: { name: me.name, r: me.r } })); } catch { }
-    try { ws.send(JSON.stringify({ t: 'match', code, role: 'guest', color: hostWhite ? 'b' : 'w', tc: me.tc, opp: { name: opp.name, r: opp.r } })); } catch { }
+    const rated = !!(me.uid && opp.uid);
+    if (rated) {   // tell the room who's playing before either player gets there
+      const cfg = { rated, tc: me.tc, pool, hostColor0: hostWhite ? 'w' : 'b', host: { id: opp.uid, name: opp.name, seed: opp.seed }, guest: { id: me.uid, name: me.name, seed: me.seed }, t: now };
+      await this.env.ROOMS.get(this.env.ROOMS.idFromName(ROOM_PREFIX + code)).fetch('https://room/__setup', { method: 'POST', body: JSON.stringify(cfg) });
+    }
+    try { best.send(JSON.stringify({ t: 'match', code, role: 'host', color: hostWhite ? 'w' : 'b', tc: me.tc, rated, opp: { name: me.name, r: me.r, guest: !me.uid } })); } catch { }
+    try { ws.send(JSON.stringify({ t: 'match', code, role: 'guest', color: hostWhite ? 'b' : 'w', tc: me.tc, rated, opp: { name: opp.name, r: opp.r, guest: !opp.uid } })); } catch { }
   }
 
   async webSocketClose(ws) { try { ws.close(); } catch { } }
@@ -535,7 +733,8 @@ async function admin(path, method, request, env, user) {
   if (!isAdmin(env, user.username)) return error('Not allowed.', 403);
   if (path === '/api/admin/users' && method === 'GET') {
     const r = await env.DB.prepare(`SELECT u.id, u.username, u.created, u.email, u.plan, u.plan_until, u.comp, u.founder, u.stripe_customer,
-      (SELECT MAX(expires) FROM sessions s WHERE s.user_id = u.id) AS last_session, (SELECT t FROM state st WHERE st.user_id = u.id) AS last_save
+      (SELECT MAX(expires) FROM sessions s WHERE s.user_id = u.id) AS last_session, (SELECT t FROM state st WHERE st.user_id = u.id) AS last_save,
+      (SELECT GROUP_CONCAT(pool || ':' || CAST(ROUND(r) AS INTEGER) || ':' || n, ' ') FROM ratings rt WHERE rt.user_id = u.id) AS ratings
       FROM users u ORDER BY u.created DESC LIMIT 500`).all();
     return json({ users: r.results.map(u => ({ ...u, admin: isAdmin(env, u.username), plus: isAdmin(env, u.username) || !!u.comp || (u.plan === 'plus' && (u.plan_until || 0) > Date.now()) })) });
   }
@@ -552,7 +751,7 @@ async function admin(path, method, request, env, user) {
     else if (b.action === 'delete') {
       if (isAdmin(env, t.username)) return error('Admin accounts can’t be deleted here.', 400);
       if (b.confirm !== t.username) return error('Type the username to confirm.', 400);
-      await env.DB.batch([env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(t.id), env.DB.prepare('DELETE FROM state WHERE user_id = ?').bind(t.id), env.DB.prepare('DELETE FROM users WHERE id = ?').bind(t.id)]);
+      await env.DB.batch([env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(t.id), env.DB.prepare('DELETE FROM state WHERE user_id = ?').bind(t.id), env.DB.prepare('DELETE FROM ratings WHERE user_id = ?').bind(t.id), env.DB.prepare('DELETE FROM users WHERE id = ?').bind(t.id)]);
     } else return error('Unknown action.', 400);
     return json({ ok: true });
   }
@@ -565,11 +764,12 @@ async function profile(name, env) {
   if (!u) return error('No player with that name.', 404);
   let st = {}; try { st = JSON.parse(u.json || '{}'); } catch { }
   if (st.private) return json({ username: u.username, private: true });
+  const ratings = await profileRatings(env, u.id, st);
   const fin = (st.games || []).filter(g => g.result && g.result !== '*');
   const won = fin.filter(g => g.me && ((g.result === '1-0' && g.me === 'w') || (g.result === '0-1' && g.me === 'b'))).length;
   const draws = fin.filter(g => g.result === '1/2-1/2').length;
   return json({ username: u.username, created: u.created, plus: isAdmin(env, u.username) || !!u.comp || (u.plan === 'plus' && (u.plan_until || 0) > Date.now()), founder: !!u.founder,
-    xp: (st.xp && st.xp.t) || 0, banner: st.banner || 'midnight', banners: Array.isArray(st.bannersOwned) ? st.bannersOwned.slice(0, 40) : [], admin: isAdmin(env, u.username), awards: Object.keys(st.awards || {}), elo: st.elo ? st.elo.r : null, puzzle: st.puz ? Math.round(st.puz.r) : null,
+    xp: (st.xp && st.xp.t) || 0, banner: st.banner || 'midnight', banners: Array.isArray(st.bannersOwned) ? st.bannersOwned.slice(0, 40) : [], admin: isAdmin(env, u.username), awards: Object.keys(st.awards || {}), elo: st.elo ? Math.round(st.elo.r) : null, puzzle: st.puz ? Math.round(st.puz.r) : null, ratings: ratings.pools, headline: ratings.headline,
     games: fin.length, won, draws, lost: fin.length - won - draws, best: st.best || {},
     recent: fin.slice(-8).reverse().map(g => ({ date: g.date, white: g.white, black: g.black, result: g.result, me: g.me, src: g.src })) }, 200, { 'cache-control': 'public, max-age=60' });
 }

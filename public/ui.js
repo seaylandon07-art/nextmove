@@ -73,7 +73,7 @@ $('#nameIn').onchange = e => { S().name = e.target.value.trim(); K.save(); rende
 $('#depthIn').onchange = e => { if (+e.target.value > 14 && A.locked('deep')) { e.target.value = String(S().depth || 14); A.showPlus('deep'); return; } S().depth = +e.target.value; K.save(); };
 $('#resetBtn').onclick = () => { $('#resetConfirm').hidden = false; };
 $('#resetNo').onclick = () => { $('#resetConfirm').hidden = true; };
-$('#resetYes').onclick = () => { const s = S(); Object.assign(s, { games: [], reviews: [], drills: [], conv: [], puz: { r: 1000, hist: [], done: {} }, eg: {}, op: {}, days: {}, best: {} }); K.save(); $('#resetConfirm').hidden = true; $('#settings').hidden = true; A.refresh(); A.toast('Progress reset'); };
+$('#resetYes').onclick = () => { const s = S(); Object.assign(s, { games: [], reviews: [], drills: [], conv: [], puz: { r: 800, rd: 300, vol: .06, n: 0, t: 0, hist: [], done: {} }, elo: null, online: null, eg: {}, op: {}, days: {}, best: {} }); K.save(); $('#resetConfirm').hidden = true; $('#settings').hidden = true; A.refresh(); A.toast('Progress reset'); };
 
 /* ---------- sounds (synthesised, no files) ---------- */
 let ac = null;
@@ -342,7 +342,7 @@ A.due = () => { const now = Date.now(); return S().drills.filter(d => d.due <= n
 function renderMe() {
   const s = S(); const el = $('#meCard'); if (!el) return;
   const nm = (s.name || 'You').split(',')[0].trim() || 'You';
-  const st = A.streak(); el.innerHTML = `<span class="av" id="meAv"></span><b>${esc(nm)}</b><span>${Math.round(s.puz.r)} · ${st ? st + '-day streak' : 'puzzle rating'}</span>`;
+  const st = A.streak(); el.innerHTML = `<span class="av" id="meAv"></span><b>${esc(nm)}</b><span>${NMRating.fmt(s.puz)} · ${st ? st + '-day streak' : 'puzzle rating'}</span>`;
   A.avatar($('#meAv'), nm);
 }
 A.renderMe = renderMe;
