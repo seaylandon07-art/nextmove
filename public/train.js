@@ -180,6 +180,13 @@ function pickMine() {
    Their recent chess.com / Lichess games, summed up: what they open with and how they score, how their
    games end, where they're weak. Then a drill pack from their own mistakes, and a bot that plays like them. */
 const SC = { site: 'chesscom', d: null, stop: false };
+// chess.com names are very specific ("Indian Game Knights Variation...4.Bg2 Be7"); group by family ("Indian Game")
+function family(name) {
+  const w = String(name || '').replace(/\.\.\..*$|\s\d+\..*$/, '').split(/\s+/).filter(Boolean);
+  const i = w.findIndex((x, k) => k < 4 && /^(Defen[cs]e|Game|Opening|Attack|Gambit|System)$/i.test(x));
+  if (i < 0) return w.slice(0, 3).join(' ');
+  return w.slice(0, i + 1 + (/^Gambit$/i.test(w[i]) && /^(Declined|Accepted)$/i.test(w[i + 1] || '') ? 1 : 0)).join(' ');
+}
 function scoreOf(g) { return g.result === '1/2-1/2' ? .5 : (g.result === '1-0') === (g.me === 'w') ? 1 : 0; }
 function scoutReport(d) {
   const games = (d.games || []).filter(g => g.me && g.pgn); const name = d.user;
@@ -193,7 +200,7 @@ function scoutReport(d) {
     const c = new Chess(); if (!c.load_pgn(g.pgn.replace(/\{[^}]*\}/g, ' '), { sloppy: true })) continue;
     const h = c.history(); plies += h.length; n++;
     if (s === 0) { lossHow[g.how || 'other'] = (lossHow[g.how || 'other'] || 0) + 1; if (h.length < 50) quick++; }
-    const op = g.opening || h.slice(0, 4).join(' '); const k = g.me + '|' + op;
+    const op = g.opening ? family(g.opening) : h.slice(0, 4).join(' '); const k = g.me + '|' + op;
     const e = by[k] = by[k] || { color: g.me, name: op, n: 0, pts: 0, line: h.slice(0, 10) }; e.n++; e.pts += s;
     if (g.me === 'w' && h[0]) first[h[0]] = (first[h[0]] || 0) + 1;
     if (g.me === 'b' && h[1]) (h[0] === 'e4' ? vsE4 : h[0] === 'd4' ? vsD4 : {})[h[1]] = ((h[0] === 'e4' ? vsE4 : h[0] === 'd4' ? vsD4 : {})[h[1]] || 0) + 1;
