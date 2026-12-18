@@ -188,6 +188,8 @@ label.chk{display:flex;align-items:center;gap:9px;font-size:14px;color:var(--ink
 .bot b{display:block;font-weight:600}.bot small{display:block;color:var(--mute);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bot em{font-size:16px;font-weight:600;font-style:normal;color:var(--mute)}
 .bot.on em{color:var(--acc2)}
+.bot em .pbx{margin-left:8px;width:26px;height:26px;border:0;border-radius:50%;background:none;color:var(--mute);font-size:17px;line-height:1;cursor:pointer;vertical-align:middle}.bot em .pbx:hover{background:var(--glass);color:var(--ink)}
+.pbchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.pbchips .chip{border:1px solid var(--line);background:var(--glass);color:inherit;font:inherit;font-size:13px;padding:6px 12px;border-radius:999px;cursor:pointer}.pbchips .chip:hover{border-color:var(--acc)}
 /* scoresheet */
 .sheet{list-style:none;margin:0;padding:6px 10px;overflow:auto;font-size:14px;line-height:1;max-height:300px;font-variant-numeric:tabular-nums}
 .sheet li{display:grid;grid-template-columns:34px 1fr 1fr;border-radius:10px}
@@ -797,6 +799,15 @@ body.streamer #meCard{visibility:hidden}
         <div class="seg" id="modeSeg"><button data-mode="bot"><svg class="mart"><use href="#ill-bot"/></svg>Computer</button><button data-mode="local"><svg class="mart"><use href="#ill-local"/></svg>Same device</button><button data-mode="online"><svg class="mart"><use href="#ill-online"/></svg>Online</button></div>
       </section>
       <section id="botSec"><h3>Opponent <span class="small mute" id="botLadder" style="font-weight:500;margin-left:6px"></span></h3><div class="bots" id="bots"></div></section>
+      <section id="pbSec" hidden><h3>Play like a real player</h3>
+        <p class="small mute" style="margin:0 0 8px">A bot built from someone's recent chess.com or Lichess games: their openings, at their rating. Practice only, no rating change.</p>
+        <div class="bots" id="pbList" style="max-height:none"></div>
+        <div class="pbchips" id="pbChips" hidden></div>
+        <div class="seg" id="pbSite" style="margin-top:8px"><button type="button" data-site="chesscom" class="on">Chess.com</button><button type="button" data-site="lichess">Lichess</button></div>
+        <form class="row" id="pbForm" style="margin-top:8px;flex-wrap:nowrap"><input type="text" id="pbUser" placeholder="Any username" autocapitalize="off" spellcheck="false" aria-label="Username to build a bot from"><button class="btn" id="pbBtn" type="submit">Build bot</button></form>
+        <p class="small mute" id="pbMsg" style="margin:6px 0 0" aria-live="polite"></p>
+        <p class="small mute" style="margin:6px 0 0;font-size:12px">Built only from public games. Not made or endorsed by the player.</p>
+      </section>
       <section id="hcapSec"><h3>Handicap</h3><div class="seg" id="hcapSeg"><button data-hc="">None</button><button data-hc="n">Bot without a knight</button><button data-hc="r">Without a rook</button><button data-hc="q">Without its queen</button></div></section>
       <section id="openSec"><label class="f">Bot opening<select id="botOpen"></select></label></section>
       <section id="onlineSec" hidden>

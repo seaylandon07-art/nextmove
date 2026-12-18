@@ -52,7 +52,7 @@ function renderToday() {
   $('#hWelcome').textContent = returning ? `Welcome back${nm ? ', ' + nm : ''}` : 'Chess training built around your own games';
   const cards = [];
   if (A.playLive && A.playLive()) {
-    const P = A.P; const opp = P.mode === 'bot' ? A.BOTS[P.bot].n : 'your friend';
+    const P = A.P; const opp = P.mode === 'bot' ? A.botName() : 'your friend';
     cards.push(`<a class="tcard hot" href="#play"><span class="big">${Math.ceil(P.g.history().length / 2)}</span><span><small>Game in progress</small><b>Continue vs ${esc(opp)}</b></span></a>`);
   }
   if (returning) {
