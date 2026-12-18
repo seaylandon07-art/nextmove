@@ -342,6 +342,7 @@ $('#impForm').onsubmit = async e => {
     const r = await fetch(`/api/import?site=${IMP.site}&user=${encodeURIComponent(user)}`); const d = await r.json();
     if (!r.ok) throw new Error(d.error || 'Could not load games.');
     IMP.games = d.games || []; S().imp = { site: IMP.site, user }; K.save(); A.track('import');
+    if ($('#impSync').checked) A.linkAccount(IMP.site, d.user || user, IMP.games);
     if (!IMP.games.length) $('#impOut').innerHTML = '<p class="small mute" style="margin-top:10px">No recent standard games found for that player.</p>'; else { renderImp(); offerSeed(); }
   } catch (err) { $('#impOut').innerHTML = `<p class="small" style="margin-top:10px;color:var(--no)">${esc(err.message)}</p>`; }
   finally { $('#impBtn').disabled = false; }
@@ -364,7 +365,57 @@ $('#shareReview').onclick = async () => {
     cols: ['w', 'b'].map(c => ({ name: (c === 'w' ? h.White : h.Black) || (c === 'w' ? 'White' : 'Black'), acc: A.ccAcc(sm.acc[c]), rating: gr(c), me: me === c })), counts });
   if (blob) A.shareBlob(blob);
 };
-A.views.review = { enter() { renderRecent(); graph(); }, refresh() { renderRecent(); if (R.fens.length) render(); } };
+/* ---------- auto-sync: your chess.com / Lichess games come in on their own ----------
+   Link an account once. Every half hour while NextMove is open (and each time it opens), new games are
+   fetched, saved, and queued for the background review, so their mistakes turn into drills by themselves.
+   Linking also brings in your last few games right away, so there's something to look at immediately. */
+const SITE_NM = { chesscom: 'Chess.com', lichess: 'Lichess' };
+const SYNC_EVERY = 30 * 60e3, FIRST_PULL = 5, PER_SYNC = 10;
+const links = () => { const s = S(); s.links = s.links || {}; return s.links; };
+function takeNew(site, games, limit) {
+  const s = S(); s.syncSeen = s.syncSeen || []; let n = 0;
+  const fresh = games.filter(g => !s.syncSeen.includes(g.id) && !s.games.some(x => x.id === g.id));
+  for (const g of fresh.slice(0, limit)) { if (!reviewedGid(g.id)) { keepImported(g); A.queueReview(g.id); n++; } }
+  s.syncSeen = [...new Set([...games.map(g => g.id), ...s.syncSeen])].slice(0, 400);   // everything we've seen, so pruned games don't come back
+  return n;
+}
+A.linkAccount = (site, user, games) => {
+  const L = links(); const was = L[site] && L[site].user.toLowerCase() === user.toLowerCase();
+  L[site] = { user, since: was ? L[site].since : Date.now(), last: Date.now(), n: was ? L[site].n || 0 : 0 };
+  const n = was ? takeNew(site, games, PER_SYNC) : takeNew(site, games, FIRST_PULL);
+  L[site].n += n; K.save(); syncLine(); A.refresh && A.refresh();
+  if (!was) A.toast(`${SITE_NM[site]} linked. ${n ? `Reviewing your last ${n} game${n === 1 ? '' : 's'} now; ` : ''}new games will come in on their own.`);
+};
+A.unlinkAccount = site => { delete links()[site]; K.save(); syncLine(); A.refresh && A.refresh(); };
+async function syncNow(force) {
+  if (!window.NM_WEB || !navigator.onLine) return;
+  const L = links(); let total = 0; const got = [];
+  for (const site of Object.keys(L)) {
+    const l = L[site]; if (!force && Date.now() - (l.last || 0) < SYNC_EVERY) continue;
+    l.last = Date.now();
+    try {
+      const r = await fetch(`/api/import?site=${site}&user=${encodeURIComponent(l.user)}`); if (!r.ok) continue;
+      const d = await r.json(); const n = takeNew(site, (d.games || []).filter(g => (g.end || 0) * (site === 'chesscom' ? 1000 : 1) >= (l.since || 0) - 864e5), PER_SYNC);
+      l.n = (l.n || 0) + n; l.got = n; total += n; if (n) got.push(SITE_NM[site]);
+    } catch (e) { }
+  }
+  K.save(); syncLine();
+  if (total) { A.toast(`${total} new game${total === 1 ? '' : 's'} from ${got.join(' and ')}. Reviewing in the background.`); A.refresh && A.refresh(); }
+}
+A.syncNow = syncNow;
+const ago = t => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+function syncLine() {
+  const el = $('#syncLine'); if (!el) return; const L = links(); const ks = Object.keys(L);
+  el.hidden = !ks.length;
+  el.innerHTML = ks.map(k => `Synced: <b>${esc(SITE_NM[k])} · ${esc(L[k].user)}</b> · ${L[k].n || 0} game${L[k].n === 1 ? '' : 's'} brought in · checked ${ago(L[k].last)} <button class="btn quiet" type="button" data-sync-now style="padding:0 6px">Check now</button><button class="btn quiet" type="button" data-unlink="${k}" style="padding:0 6px">Stop syncing</button>`).join('<br>');
+}
+$('#syncLine').onclick = e => {
+  if (e.target.closest('[data-sync-now]')) { syncNow(true).then(() => A.toast('Up to date.')); return; }
+  const u = e.target.closest('[data-unlink]'); if (u) { A.unlinkAccount(u.dataset.unlink); A.toast(`Stopped syncing ${SITE_NM[u.dataset.unlink]}. Games already brought in stay.`); }
+};
+A.syncStatus = () => { const L = links(); const k = Object.keys(L)[0]; return k ? { site: k, name: SITE_NM[k], user: L[k].user, n: Object.values(L).reduce((a, l) => a + (l.n || 0), 0) } : null; };
+if (window.NM_WEB) { syncLine(); setTimeout(() => syncNow(), 4000); setInterval(() => syncNow(), 5 * 60e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); }); }
+A.views.review = { enter() { renderRecent(); graph(); syncLine(); }, refresh() { renderRecent(); if (R.fens.length) render(); } };
 
 /* ---------- background reviews ----------
    Games you play against a bot or a friend are reviewed quietly in the background (finished or not),

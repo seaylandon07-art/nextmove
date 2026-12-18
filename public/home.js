@@ -66,11 +66,18 @@ function renderToday() {
     // NextMove Rating: your busiest online pool, then bots and puzzles. A "?" means still provisional.
     const R = NMRating, q = '<i class="q">?</i>', big = p => `<span class="big" data-n="${Math.round(p.r)}" data-suf="${R.prov(p) ? '?' : ''}">${Math.round(p.r)}${R.prov(p) ? q : ''}</span>`;
     const on = A.onlineRatings ? A.onlineRatings() : {}; const top = Object.keys(on).filter(k => on[k] && on[k].n).sort((a, b) => on[b].n - on[a].n)[0];
+    // chess.com / Lichess sync: the hook for players who already play elsewhere
+    if (window.NM_WEB && A.syncStatus) {
+      const sy = A.syncStatus();
+      if (sy) cards.push(`<a class="tcard" href="#review"><span class="big" data-n="${sy.n}">${sy.n}</span><span><small>${esc(sy.name)} synced</small><b>game${sy.n === 1 ? "" : "s"} synced for review</b></span></a>`);
+      else cards.push(`<a class="tcard" href="#review" data-link-cc><span class="big">+</span><span><small>Play on chess.com?</small><b>Link it: every game reviewed for you</b></span></a>`);
+    }
     if (top) cards.push(`<a class="tcard" href="#play"><span class="big" data-n="${on[top].r}" data-suf="${on[top].prov || (on[top].rd || 0) > R.PROV_RD ? '?' : ''}">${on[top].r}${on[top].prov || (on[top].rd || 0) > R.PROV_RD ? q : ''}</span><span><small>${R.POOLS[top]} rating</small><b>${on[top].n} rated game${on[top].n === 1 ? '' : 's'} online</b></span></a>`);
     if (s.elo) cards.push(`<a class="tcard" href="#play">${big(s.elo)}<span><small>Rating vs bots</small><b>${R.prov(s.elo) && s.elo.n < 5 ? `Placing you: game ${s.elo.n} of 5` : `${s.elo.n} game${s.elo.n === 1 ? '' : 's'} vs bots`}</b></span></a>`);
     const h = s.puz.hist; const wk = h.find(x => x.t > Date.now() - 7 * A.DAY); const dr = wk ? Math.round(s.puz.r - (wk.p0 ?? wk.r)) : 0;
     cards.push(`<button class="tcard" data-train="tactics">${big(s.puz)}<span><small>Puzzle rating</small><b>${dr ? `${dr > 0 ? '+' : ''}${dr} this week` : 'Solve to climb'}</b></span></button>`);
   } else {
+    if (window.NM_WEB) cards.push(`<a class="tcard" href="#review" data-link-cc><span class="big">+</span><span><small>Play on chess.com or Lichess?</small><b>Link it: every game reviewed for you</b></span></a>`);
     cards.push(`<a class="tcard hot" href="#play"><span class="big">1</span><span><small>Start here</small><b>Play your first game</b></span></a>`);
     cards.push(`<button class="tcard" data-scroll="dp"><span class="big">2</span><span><small>Two minutes</small><b>Solve today’s puzzle</b></span></button>`);
     cards.push(`<button class="tcard" data-train="open"><span class="big">3</span><span><small>Openings</small><b>Learn a real main line</b></span></button>`);
@@ -176,6 +183,8 @@ $('#homeOnline').onclick = () => A.playRandom();
 document.querySelectorAll('[data-mode-go]').forEach(b => b.onclick = () => A.playMode(b.dataset.modeGo));
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-train]'); if (t && A.startTrain) { e.preventDefault(); A.startTrain(t.dataset.train); return; }
+  const lk = e.target.closest('[data-link-cc]');   // straight to the username box on Review
+  if (lk) { setTimeout(() => { const ni = $('#newReview'); if ($('#rInput').hidden && ni) ni.click(); $('#impSec').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('#impUser').focus({ preventScroll: true }); }, 250); }
   const sc = e.target.closest('[data-scroll]'); if (sc) $('#dpBd').scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
 

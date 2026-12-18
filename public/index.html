@@ -847,6 +847,8 @@ body.streamer #meCard{visibility:hidden}
         <h3>Your games from Chess.com or Lichess</h3>
         <div class="seg" id="impSite"><button data-site="chesscom" class="on">Chess.com</button><button data-site="lichess">Lichess</button></div>
         <form class="row" id="impForm" style="margin-top:8px;flex-wrap:nowrap"><input type="text" id="impUser" placeholder="Your username" autocomplete="username" autocapitalize="off" spellcheck="false"><button class="btn" id="impBtn" type="submit">Load</button></form>
+        <label class="chk" style="margin-top:10px"><input type="checkbox" id="impSync" checked> Keep this account synced: every new game is reviewed for you and its mistakes become drills</label>
+        <div id="syncLine" class="small mute" style="margin-top:8px" hidden></div>
         <div id="impOut"></div>
       </section>
       <section>
