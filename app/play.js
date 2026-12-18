@@ -69,7 +69,7 @@ async function makePlayerBot(site, user) {
 }
 function renderPlayerBots() {
   const host = $('#pbSec'); if (!host) return; host.hidden = !window.NM_WEB || P.mode !== 'bot'; if (host.hidden) return;
-  const s = S(); const L = s.links || {}; const me = L.chesscom ? ['chesscom', L.chesscom.user] : L.lichess ? ['lichess', L.lichess.user] : s.imp && s.imp.user ? [s.imp.site, s.imp.user] : null;
+  const s = S(); const L = s.links || {}; const me = L.chesscom ? ['chesscom', L.chesscom.user] : L.lichess ? ['lichess', L.lichess.user] : null;   // only a linked account is known to be yours
   // suggestions: you, and people you've played in imported or synced games
   const opp = []; for (const g of s.games.slice().reverse()) { if (g.src !== 'import' || !g.site || !g.me) continue; const o = g.me === 'w' ? g.black : g.white; if (o && !opp.some(x => x[1].toLowerCase() === o.toLowerCase()) && !pbot(`pb:${g.site}:${o.toLowerCase()}`)) opp.push([g.site, o]); if (opp.length >= 5) break; }
   const chips = [...(me && !pbot(`pb:${me[0]}:${me[1].toLowerCase()}`) ? [[...me, 'You right now']] : []), ...opp.map(o => [...o, o[1]])];
