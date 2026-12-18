@@ -25,6 +25,7 @@ function renderHub() {
   $('#hTactics').textContent = Math.round(s.puz.r);
   { const mp = s.mypuz || []; $('#hMine').textContent = mp.length ? `${mp.filter(p => p.solved).length}/${mp.length}` : 'none yet'; }
   $('#hStreak').textContent = s.best.streak ? `best ${s.best.streak}` : '';
+  $('#hScoutItem').hidden = !window.NM_WEB; $('#hScout').textContent = (s.scouts || []).length ? `${s.scouts.length} scouted` : '';
   $('#hRush').textContent = s.best.rush ? `best ${s.best.rush}` : '';
   $('#hGambit').textContent = A.GAMB.length ? `${A.GAMB.filter(g => s.op[g.name]).length}/${A.GAMB.length}` : '';
   $('#hOpen').textContent = `${A.COURSES.filter(c => s.op[c.name]).length}/${A.COURSES.length || 58}`;
@@ -33,7 +34,7 @@ function renderHub() {
   void mastered;
 }
 $('#hub').onclick = e => { const b = e.target.closest('[data-start]'); if (b) start(b.dataset.start); };
-function start(m) { ({ drills: () => startDrills(), mine: startMine, conv: startConv, tactics: startTactics, streak: () => startRun('streak'), rush: () => startRun('rush'), gambits: startGambits, open: startOpenings, end: startEndgames, vision: startVision })[m](); }
+function start(m) { ({ scout: startScout, drills: () => startDrills(), mine: startMine, conv: startConv, tactics: startTactics, streak: () => startRun('streak'), rush: () => startRun('rush'), gambits: startGambits, open: startOpenings, end: startEndgames, vision: startVision })[m](); }
 A.startTrain = start;
 
 /* ---------- session chrome ---------- */
@@ -175,6 +176,99 @@ function pickMine() {
   const list = (S().mypuz || []).slice().sort((a, b) => (a.solved > 0) - (b.solved > 0) || (a.found - b.found) || ((a.last_t || 0) - (b.last_t || 0)));
   const p = list.find(x => x !== T.p) || list[0]; return p && Object.assign(p, { mine: true });
 }
+/* ---------- scout an opponent ----------
+   Their recent chess.com / Lichess games, summed up: what they open with and how they score, how their
+   games end, where they're weak. Then a drill pack from their own mistakes, and a bot that plays like them. */
+const SC = { site: 'chesscom', d: null, stop: false };
+function scoreOf(g) { return g.result === '1/2-1/2' ? .5 : (g.result === '1-0') === (g.me === 'w') ? 1 : 0; }
+function scoutReport(d) {
+  const games = (d.games || []).filter(g => g.me && g.pgn); const name = d.user;
+  const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
+  const rec = { w: 0, d: 0, l: 0 }; const by = {}, first = {}, vsE4 = {}, vsD4 = {}, lossHow = {}; let plies = 0, n = 0, quick = 0;
+  const times = {}; for (const g of games) { const t = g.time || 'other'; const r = +(g.me === 'w' ? g.whiteElo : g.blackElo); if (r) (times[t] = times[t] || []).push(r); }
+  const main = Object.keys(times).sort((a, b) => times[b].length - times[a].length)[0];
+  let rating = main ? Math.round(times[main].slice(0, 10).reduce((a, x) => a + x, 0) / Math.min(10, times[main].length)) : null;
+  for (const g of games) {
+    const s = scoreOf(g); rec[s === 1 ? 'w' : s === .5 ? 'd' : 'l']++;
+    const c = new Chess(); if (!c.load_pgn(g.pgn.replace(/\{[^}]*\}/g, ' '), { sloppy: true })) continue;
+    const h = c.history(); plies += h.length; n++;
+    if (s === 0) { lossHow[g.how || 'other'] = (lossHow[g.how || 'other'] || 0) + 1; if (h.length < 50) quick++; }
+    const op = g.opening || h.slice(0, 4).join(' '); const k = g.me + '|' + op;
+    const e = by[k] = by[k] || { color: g.me, name: op, n: 0, pts: 0, line: h.slice(0, 10) }; e.n++; e.pts += s;
+    if (g.me === 'w' && h[0]) first[h[0]] = (first[h[0]] || 0) + 1;
+    if (g.me === 'b' && h[1]) (h[0] === 'e4' ? vsE4 : h[0] === 'd4' ? vsD4 : {})[h[1]] = ((h[0] === 'e4' ? vsE4 : h[0] === 'd4' ? vsD4 : {})[h[1]] || 0) + 1;
+  }
+  const top = o => { const t = Object.values(o).reduce((a, x) => a + x, 0); return Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([m, k]) => `${m} (${pct(k, t)}%)`).join(', '); };
+  const ops = Object.values(by).sort((a, b) => b.n - a.n).slice(0, 8);
+  const tips = [];
+  const losses = rec.l, timeL = lossHow.time || 0, resL = lossHow.resign || 0;
+  if (losses >= 3 && timeL / losses >= .3) tips.push(`<b>Loses on the clock.</b> ${timeL} of their ${losses} losses were on time. Keep the position complicated and keep moving: they run short.`);
+  if (losses >= 3 && quick / losses >= .4) tips.push(`<b>Collapses early.</b> ${quick} of their ${losses} losses ended before move 25. Pressure from the opening pays off.`);
+  if (losses >= 3 && resL / losses >= .5) tips.push(`<b>Resigns rather than fights on.</b> Win material cleanly and the game often ends there.`);
+  const weak = Object.values(by).filter(o => o.n >= 3).sort((a, b) => a.pts / a.n - b.pts / b.n)[0];
+  if (weak && weak.pts / weak.n <= .45) tips.push(`<b>Weak spot: ${esc(weak.name)}</b> as ${weak.color === 'w' ? 'White' : 'Black'}. They scored ${pct(weak.pts, weak.n)}% in ${weak.n} games. Steer there if you can.`);
+  const strong = Object.values(by).filter(o => o.n >= 3 && o !== weak).sort((a, b) => b.pts / b.n - a.pts / a.n)[0];
+  if (strong && strong.pts / strong.n >= .7) tips.push(`<b>Comfort zone: ${esc(strong.name)}</b> as ${strong.color === 'w' ? 'White' : 'Black'} (${pct(strong.pts, strong.n)}% in ${strong.n} games). Avoid it if you have a choice.`);
+  if (!tips.length) tips.push('No obvious pattern yet in these games. Their openings below are your best prep.');
+  return { name, games, rating, main, rec, avg: n ? Math.round(plies / n / 2) : 0, first: top(first), vsE4: top(vsE4), vsD4: top(vsD4), ops, tips, lossHow };
+}
+function startScout() {
+  open('scout', 'Scout an opponent'); show(K.START); tools({}); SC.stop = true;
+  if (!window.NM_WEB) { prompt('Scouting works on nextmove.gg', 'It reads their games from chess.com or Lichess through the website.'); return; }
+  prompt('Scout an opponent', 'Enter their username. You get their openings and how they score, how their games end, where they are weak, puzzles from their own mistakes, and a bot that plays like them.');
+  $('#tFb').innerHTML = `<div class="seg" id="scSite"><button type="button" data-site="chesscom" class="${SC.site === 'chesscom' ? 'on' : ''}">Chess.com</button><button type="button" data-site="lichess" class="${SC.site === 'lichess' ? 'on' : ''}">Lichess</button></div>
+    <form class="row" id="scForm" style="margin-top:8px;flex-wrap:nowrap"><input type="text" id="scUser" placeholder="Their username" autocapitalize="off" spellcheck="false" aria-label="Opponent's username"><button class="btn" type="submit" id="scBtn">Scout</button></form>
+    <p class="small mute" id="scMsg" style="margin:8px 0 0" aria-live="polite"></p>
+    <p class="small mute" style="margin:6px 0 0;font-size:12px">Uses only their public games.</p>`;
+  $('#scSite').onclick = e => { const b = e.target.closest('[data-site]'); if (!b) return; SC.site = b.dataset.site; $$('#scSite button').forEach(x => x.classList.toggle('on', x === b)); };
+  $('#scForm').onsubmit = async e => {
+    e.preventDefault(); const user = $('#scUser').value.trim(); if (!user) return;
+    $('#scBtn').disabled = true; $('#scMsg').textContent = `Reading ${user}'s recent games…`;
+    try {
+      const r = await fetch(`/api/import?site=${SC.site}&user=${encodeURIComponent(user)}`); const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Could not load their games.');
+      if ((d.games || []).length < 3) throw new Error('Not enough recent games to scout.');
+      SC.d = { ...d, site: SC.site }; A.track && A.track('scout'); renderScout();
+    } catch (er) { $('#scMsg').textContent = er.message; } finally { const b = $('#scBtn'); if (b) b.disabled = false; }
+  };
+  const last = S().scouts && S().scouts[0];   // the last pack is still here
+  if (last && last.pack.length) $('#tFb').insertAdjacentHTML('beforeend', `<p style="margin-top:12px"><button class="btn sec" type="button" id="scLast">Drill pack vs ${esc(last.user)} (${last.pack.length})</button></p>`), $('#scLast').onclick = () => startPack(last);
+}
+function renderScout() {
+  const rp = scoutReport(SC.d), site = SC.d.site === 'lichess' ? 'Lichess' : 'chess.com';
+  T.inner = true; T.back = startScout;
+  prompt(`${esc(rp.name)}${rp.rating ? ` · ${rp.rating} ${esc(site)} ${esc(rp.main || '')}` : ''}`, `${rp.games.length} recent games: ${rp.rec.w} won, ${rp.rec.d} drawn, ${rp.rec.l} lost · about ${rp.avg} moves a game`);
+  const row = (o, i) => `<button type="button" class="scop" data-op="${i}"><span class="c ${o.color}"></span><span><b>${esc(o.name)}</b><small>as ${o.color === 'w' ? 'White' : 'Black'} · ${o.n} game${o.n === 1 ? '' : 's'}</small></span><span class="bar"><i style="width:${Math.round(o.pts / o.n * 100)}%"></i></span><em>${Math.round(o.pts / o.n * 100)}%</em></button>`;
+  $('#tFb').innerHTML = `<div class="sctips">${rp.tips.map(t => `<p>${t}</p>`).join('')}</div>
+    <h4 class="sch">What they play</h4>
+    <p class="small" style="margin:0 0 6px">${rp.first ? `With White: <b>${esc(rp.first)}</b>. ` : ''}${rp.vsE4 ? `Against 1.e4: <b>${esc(rp.vsE4)}</b>. ` : ''}${rp.vsD4 ? `Against 1.d4: <b>${esc(rp.vsD4)}</b>.` : ''}</p>
+    <div class="scops">${rp.ops.map(row).join('')}</div><p class="small mute" style="margin:4px 0 0">Their score in each line. Tap one to see it on the board.</p>
+    <h4 class="sch">Prepare</h4>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="scPack">Build a drill pack from their mistakes</button><button class="btn sec" type="button" id="scBot">Play a bot that plays like them</button></div>
+    <div id="scProg" class="small mute" style="margin-top:8px" aria-live="polite"></div>`;
+  $$('.scop').forEach(b => b.onclick = () => {
+    const o = rp.ops[+b.dataset.op]; const c = new Chess(); let last = null; for (const m of o.line) { const mm = c.move(m); if (!mm) break; last = K.uciOf(mm); }
+    tb.orient = o.color === 'w' ? 'b' : 'w'; show(c.fen(), { last }); $$('.scop').forEach(x => x.classList.toggle('on', x === b));
+  });
+  $('#scBot').onclick = () => A.playPlayerBot(SC.d.site, rp.name, SC.d.games);
+  $('#scPack').onclick = async () => {
+    const btn = $('#scPack'); btn.disabled = true; SC.stop = false; const d = SC.d;
+    // their losses first (that's where the mistakes are), then the rest, newest first
+    const order = rp.games.slice().sort((a, b) => scoreOf(a) - scoreOf(b));
+    const pack = await A.scoutPack(order, { name: rp.name, max: 6, depth: 10, stop: () => SC.stop || SC.d !== d, progress: f => { const el = $('#scProg'); if (el) el.textContent = `Reviewing 6 of their games for mistakes… ${Math.round(f * 100)}%`; } });
+    if (SC.d !== d || SC.stop) return;
+    const s = S(); s.scouts = [{ site: d.site, user: rp.name, t: Date.now(), pack }, ...(s.scouts || []).filter(x => x.user.toLowerCase() !== rp.name.toLowerCase())].slice(0, 5); K.save();
+    if (!pack.length) { $('#scProg').textContent = 'No clear mistakes in those games. Try their bot instead.'; btn.disabled = false; return; }
+    $('#scProg').innerHTML = `${pack.length} position${pack.length === 1 ? '' : 's'} where ${esc(rp.name)} went wrong. <button class="btn" type="button" id="scGo" style="margin-left:6px">Start the drill pack</button>`;
+    $('#scGo').onclick = () => startPack(s.scouts[0]);
+  };
+}
+function startPack(sc) {
+  open('scout', `Drill pack vs ${sc.user}`); T.inner = true; T.back = () => { if (SC.d) renderScout(); else startScout(); };
+  const list = () => sc.pack.slice().sort((a, b) => (a.solved > 0) - (b.solved > 0) || ((a.last_t || 0) - (b.last_t || 0)));
+  T.run = null; T.pick = () => { const l = list(); const p = l.find(x => x !== T.p) || l[0]; return p && Object.assign(p, { mine: true, scout: sc.user }); };
+  puzzle(T.pick());
+}
 function startMine() {
   open('mine', 'Your game puzzles'); T.run = null; T.pick = pickMine;
   const n = (S().mypuz || []).length;
@@ -226,7 +320,7 @@ function puzzle(p) {
   T.p = p; T.step = 0; T.alt = false; T.failed = false; T.hintLvl = 0; T.lock = true;
   const color = p.fen.split(' ')[1]; T.color = color; tb.orient = color;
   const isRun = !!T.run;
-  prompt(`${color === 'w' ? 'White' : 'Black'} to move`, p.mine ? `Move ${p.move} of ${esc(p.src)}. Your opponent just slipped${p.found ? '. You found it in the game. Can you again?' : ' and you missed the punishment. Find it now.'}` : isRun ? `Puzzle ${T.run.n + 1} · rated ${p.rating}` : `Find the strongest move. Rated ${p.rating} · you ${Math.round(S().puz.r)}`);
+  prompt(`${color === 'w' ? 'White' : 'Black'} to move`, p.scout ? `Move ${p.move} of ${esc(p.src)}. ${esc(p.scout)} just slipped here. Find the move that punishes it.` : p.mine ? `Move ${p.move} of ${esc(p.src)}. Your opponent just slipped${p.found ? '. You found it in the game. Can you again?' : ' and you missed the punishment. Find it now.'}` : isRun ? `Puzzle ${T.run.n + 1} · rated ${p.rating}` : `Find the strongest move. Rated ${p.rating} · you ${Math.round(S().puz.r)}`);
   $('#tFb').innerHTML = '';
   tools(isRun ? (T.run.kind === 'rush' ? { skip: false } : {}) : { hint: true, show: true, skip: true });
   // show the opponent's last move first when we have it

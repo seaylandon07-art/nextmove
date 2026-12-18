@@ -34,7 +34,7 @@ function engineFor(r) {   // Stockfish settings for a rating: the nearest ladder
   let near = BOTS[0]; for (const b of BOTS) if (Math.abs(b.r - r) < Math.abs(near.r - r)) near = b;
   return r >= 1320 ? { elo: Math.min(3190, Math.round(r)), depth: Math.max(near.depth || 10, 10) } : { skill: near.skill ?? 0, depth: near.depth, rand: near.rand || 0 };
 }
-function buildPlayerBot(site, user, games) {
+function buildPlayerBot(site, user, games, ago = 0) {
   const mine = games.filter(g => g.me && g.pgn); if (mine.length < 5) throw new Error(`Only ${mine.length} recent game${mine.length === 1 ? '' : 's'} found. A bot needs at least 5.`);
   const name = (mine[0].me === 'w' ? mine[0].white : mine[0].black) || user;
   // rating: their most-played time control, converted to chess.com's scale for Lichess
@@ -58,12 +58,20 @@ function buildPlayerBot(site, user, games) {
   }
   const top = (o, n) => { const k = Object.keys(o).sort((a, b) => o[b] - o[a])[0]; return k ? `${k} (${Math.round(o[k] / n * 100)}%)` : null; };
   const style = [top(firstW, nW) && `opens ${top(firstW, nW)}`, top(vsE4, nE4) && `meets 1.e4 with ${top(vsE4, nE4)}`, top(vsD4, nD4) && `meets 1.d4 with ${top(vsD4, nD4)}`].filter(Boolean).join(' · ');
-  return { id: `pb:${site}:${name.toLowerCase()}`, pb: true, site, user: name, n: `${name}-bot`, r, bio: style || `plays like ${name}`, games: mine.length, time: main || '', book, built: Date.now(), ...engineFor(r) };
+  // an older bot is named for the month its games come from: "landon-bot (Sep 2026)"
+  const newest = mine.map(g => g.date).filter(Boolean).sort().pop(); const mon = newest ? new Date(newest + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
+  return { id: `pb:${site}:${name.toLowerCase()}${ago ? ':' + ago : ''}`, pb: true, site, user: name, ago, mon, n: `${name}-bot${ago && mon ? ` (${mon})` : ''}`, r, bio: style || `plays like ${name}`, games: mine.length, time: main || '', book, built: Date.now(), ...engineFor(r) };
 }
-async function makePlayerBot(site, user) {
-  const r = await fetch(`/api/import?site=${site}&user=${encodeURIComponent(user)}`); const d = await r.json().catch(() => ({}));
+// from games already loaded (scouting): build the bot and sit down to play it
+A.playPlayerBot = (site, user, games) => {
+  const b = buildPlayerBot(site, user, games); const list = pbots().filter(x => x.id !== b.id); list.unshift(b); S().pbots = list.slice(0, 8); K.save();
+  leaveOnline(); P.mode = 'bot'; P.bot = b.id; A.go('play'); renderSetup(); A.toast(`${b.n} is ready: about ${b.r}. Press Play when you are.`);
+};
+async function makePlayerBot(site, user, ago = 0) {
+  const r = await fetch(`/api/import?site=${site}&user=${encodeURIComponent(user)}${ago ? `&ago=${ago}` : ''}`); const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || 'Could not load their games.');
-  const b = buildPlayerBot(site, d.user || user, d.games || []);
+  if (ago && !(d.games || []).length) throw new Error(`No games from ${ago === 12 ? 'a year' : ago + ' months'} ago or earlier.`);
+  const b = buildPlayerBot(site, d.user || user, d.games || [], ago);
   const list = pbots().filter(x => x.id !== b.id); list.unshift(b); S().pbots = list.slice(0, 8); K.save();
   return b;
 }
@@ -72,22 +80,23 @@ function renderPlayerBots() {
   const s = S(); const L = s.links || {}; const me = L.chesscom ? ['chesscom', L.chesscom.user] : L.lichess ? ['lichess', L.lichess.user] : null;   // only a linked account is known to be yours
   // suggestions: you, and people you've played in imported or synced games
   const opp = []; for (const g of s.games.slice().reverse()) { if (g.src !== 'import' || !g.site || !g.me) continue; const o = g.me === 'w' ? g.black : g.white; if (o && !opp.some(x => x[1].toLowerCase() === o.toLowerCase()) && !pbot(`pb:${g.site}:${o.toLowerCase()}`)) opp.push([g.site, o]); if (opp.length >= 5) break; }
-  const chips = [...(me && !pbot(`pb:${me[0]}:${me[1].toLowerCase()}`) ? [[...me, 'You right now']] : []), ...opp.map(o => [...o, o[1]])];
-  $('#pbChips').innerHTML = chips.map(c => `<button type="button" class="chip" data-pbsite="${c[0]}" data-pbuser="${esc(c[1])}">${esc(c[2])}</button>`).join('');
+  const mine = me ? [[...me, 'You right now', 0], [...me, 'You 3 months ago', 3], [...me, 'You a year ago', 12]].filter(c => !pbot(`pb:${me[0]}:${me[1].toLowerCase()}${c[3] ? ':' + c[3] : ''}`)) : [];
+  const chips = [...mine, ...opp.map(o => [...o, o[1], 0])];
+  $('#pbChips').innerHTML = chips.map(c => `<button type="button" class="chip" data-pbsite="${c[0]}" data-pbuser="${esc(c[1])}" data-pbago="${c[3]}">${esc(c[2])}</button>`).join('');
   $('#pbChips').hidden = !chips.length;
-  $('#pbList').innerHTML = pbots().map(b => `<div class="bot${P.bot === b.id ? ' on' : ''}" role="button" tabindex="0" data-pb="${esc(b.id)}"><span class="av" data-av="${esc(b.user)}"></span><span><b>${esc(b.n)}</b><small>${esc(b.bio)} · ${b.games} ${SITE_LBL[b.site]} games</small></span><em>${b.r}<button type="button" class="pbx" data-pbdel="${esc(b.id)}" aria-label="Remove ${esc(b.n)}">×</button></em></div>`).join('');
+  $('#pbList').innerHTML = pbots().map(b => `<div class="bot${P.bot === b.id ? ' on' : ''}" role="button" tabindex="0" data-pb="${esc(b.id)}"><span class="av" data-av="${esc(b.user)}"></span><span><b>${esc(b.n)}</b><small>${esc(b.bio)} · ${b.games} ${SITE_LBL[b.site]} games${b.ago && b.mon ? ` up to ${esc(b.mon)}` : ''}</small></span><em>${b.r}<button type="button" class="pbx" data-pbdel="${esc(b.id)}" aria-label="Remove ${esc(b.n)}">×</button></em></div>`).join('');
   $$('#pbList .av').forEach(el => A.avatar(el, el.dataset.av));
 }
 const pbSite = () => ($('#pbSite .on') || {}).dataset?.site || 'chesscom';
-async function pbBuild(site, user) {
-  if (!user) return; $('#pbBtn').disabled = true; $('#pbMsg').textContent = `Reading ${user}'s recent games…`;
-  try { const b = await makePlayerBot(site, user); P.bot = b.id; $('#pbMsg').textContent = ''; $('#pbUser').value = ''; renderSetup(); A.toast(`${b.n} is ready: about ${b.r}, ${b.bio}.`); }
+async function pbBuild(site, user, ago = +($('#pbAgo') || {}).value || 0) {
+  if (!user) return; $('#pbBtn').disabled = true; $('#pbMsg').textContent = ago ? `Reading ${user}'s games from ${ago === 12 ? 'a year' : ago + ' months'} ago…` : `Reading ${user}'s recent games…`;
+  try { const b = await makePlayerBot(site, user, ago); P.bot = b.id; $('#pbMsg').textContent = ''; $('#pbUser').value = ''; renderSetup(); A.toast(`${b.n} is ready: about ${b.r}, ${b.bio}.`); }
   catch (e) { $('#pbMsg').textContent = e.message; }
   finally { $('#pbBtn').disabled = false; }
 }
 $('#pbSite').onclick = e => { const b = e.target.closest('[data-site]'); if (!b) return; $$('#pbSite button').forEach(x => x.classList.toggle('on', x === b)); };
 $('#pbForm').onsubmit = e => { e.preventDefault(); pbBuild(pbSite(), $('#pbUser').value.trim()); };
-$('#pbChips').onclick = e => { const c = e.target.closest('[data-pbuser]'); if (c) pbBuild(c.dataset.pbsite, c.dataset.pbuser); };
+$('#pbChips').onclick = e => { const c = e.target.closest('[data-pbuser]'); if (c) pbBuild(c.dataset.pbsite, c.dataset.pbuser, +c.dataset.pbago || 0); };
 $('#pbList').onclick = e => {
   const d = e.target.closest('[data-pbdel]'); if (d) { e.stopPropagation(); S().pbots = pbots().filter(b => b.id !== d.dataset.pbdel); if (P.bot === d.dataset.pbdel) P.bot = 3; K.save(); renderSetup(); return; }
   const b = e.target.closest('[data-pb]'); if (b) { P.bot = b.dataset.pb; renderSetup(); }
@@ -632,7 +641,7 @@ let lob = null, seekT = null;
 function stopSeek() {
   const l = lob; lob = null; clearInterval(seekT); seekT = null;
   if (l) { l.onclose = null; try { if (l.readyState === 1) l.send('{"t":"cancel"}'); l.close(); } catch (e) { } }
-  $('#seekBox').hidden = true; $('#seekBtn').hidden = false;
+  $('#seekBox').hidden = true; $('#seekBtn').hidden = false; $('#seekBot').hidden = true;
 }
 A.findOpponent = () => {
   if (!window.NM_WEB) { A.toast('Matchmaking works on nextmove.gg'); return; }
@@ -644,9 +653,18 @@ A.findOpponent = () => {
   ws.onopen = seek;
   ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (er) { return; } if (m.t === 'match' && lob === ws) { stopSeek(); startMatch(m); } };
   ws.onclose = () => { if (lob === ws) { stopSeek(); A.toast('Lost the connection to matchmaking. Try again.'); } };
-  seekT = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); $('#seekTime').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if (s && s % 6 === 0) seek(); }, 1000);
+  seekT = setInterval(() => { const s = Math.floor((Date.now() - t0) / 1000); $('#seekTime').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if (s && s % 6 === 0) seek(); if (s === 20) offerBot(tc, r); }, 1000);
   $('#seekTc').textContent = tc; $('#seekTime').textContent = '0:00'; $('#seekBox').hidden = false; $('#seekBtn').hidden = true;
 };
+// Nobody around after 20 seconds: offer a bot near your rating on the same clock. Always says it's a bot.
+function offerBot(tc, r) {
+  let bi = 0; BOTS.forEach((b, i) => { if (b.id !== 'sf' && Math.abs(b.r - r) < Math.abs(BOTS[bi].r - r)) bi = i; });
+  const b = BOTS[bi], box = $('#seekBot');
+  box.innerHTML = `<b>Nobody's on right now.</b><p class="small mute" style="margin:4px 0 8px">Play ${esc(b.n)}, a bot rated ${b.r}, on the same ${esc(tc)} clock while you wait? It thinks like a person, but it is a bot: the game counts toward your rating vs bots, not online.</p><div class="row"><button class="btn" type="button" id="seekBotGo">Play ${esc(b.n)}</button><button class="btn sec" type="button" id="seekBotNo">Keep waiting</button></div>`;
+  box.hidden = false;
+  $('#seekBotGo').onclick = () => { stopSeek(); P.tc = tc; A.quickBot(bi); };
+  $('#seekBotNo').onclick = () => { box.hidden = true; };
+}
 async function startMatch(m) {
   if (A.blocked && A.blocked().includes(m.opp.name)) { A.findOpponent(); return; }   // paired with someone you blocked: quietly search again
   if (!(await joinRoom(m.code))) return;

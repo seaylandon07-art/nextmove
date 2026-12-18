@@ -217,26 +217,33 @@ async function importGames(url, env, ctx) {
   const site = url.searchParams.get('site'); const user = (url.searchParams.get('user') || '').trim();
   if (!/^[A-Za-z0-9_-]{2,30}$/.test(user)) return error('Enter a valid username.');
   if (!['chesscom', 'lichess'].includes(site)) return error('Pick Chess.com or Lichess.');
-  const cache = caches.default; const key = new Request(`https://cache.nextmove.gg/import/${site}/${user.toLowerCase()}`);
+  // ago = months back (0–24): games from around then instead of the latest, for "you from 3 months ago" bots
+  const ago = Math.max(0, Math.min(24, parseInt(url.searchParams.get('ago') || '0', 10) || 0));
+  const until = new Date(); until.setUTCDate(1); until.setUTCHours(0, 0, 0, 0); until.setUTCMonth(until.getUTCMonth() - ago + 1);   // start of the month after the target
+  const cache = caches.default; const key = new Request(`https://cache.nextmove.gg/import/${site}/${user.toLowerCase()}${ago ? '/' + ago : ''}`);
   const hit = await cache.match(key); if (hit) return hit;
   let games = [];
   if (site === 'chesscom') {
     const ar = await fetch(`https://api.chess.com/pub/player/${user.toLowerCase()}/games/archives`, { headers: UA });
     if (ar.status === 404) return error('No Chess.com player with that username.', 404);
     if (!ar.ok) return error('Chess.com did not answer. Try again in a minute.', 502);
-    const months = ((await ar.json()).archives || []).slice(-2).reverse();
+    const ym = a => { const m = /\/(\d{4})\/(\d{2})$/.exec(a); return m ? Date.UTC(+m[1], +m[2] - 1, 1) : 0; };
+    const months = ((await ar.json()).archives || []).filter(a => !ago || ym(a) < until.getTime()).slice(-2).reverse();
     for (const m of months) {
       const r = await fetch(m, { headers: UA }); if (!r.ok) continue;
       const list = ((await r.json()).games || []).filter(g => g.pgn && (g.rules || 'chess') === 'chess').reverse();
       for (const g of list) {
         const me = g.white.username.toLowerCase() === user.toLowerCase() ? 'w' : 'b';
-        games.push({ id: 'cc-' + (g.uuid || g.url), site, url: g.url, pgn: g.pgn, white: g.white.username, black: g.black.username, whiteElo: g.white.rating, blackElo: g.black.rating, result: pgnTag(g.pgn, 'Result') || '*', date: (pgnTag(g.pgn, 'Date') || '').replace(/\./g, '-'), time: g.time_class || '', end: g.end_time || 0, me });
+        const mine = me === 'w' ? g.white.result : g.black.result, theirs = me === 'w' ? g.black.result : g.white.result;
+        const how = [mine, theirs].includes('checkmated') ? 'mate' : [mine, theirs].includes('resigned') ? 'resign' : [mine, theirs].includes('timeout') ? 'time' : [mine, theirs].includes('abandoned') ? 'abandon' : /agreed|repetition|stalemate|insufficient|50move|timevsinsufficient/.test(mine + theirs) ? 'draw' : 'other';
+        const eco = pgnTag(g.pgn, 'ECOUrl') || ''; const opening = decodeURIComponent(eco.split('/').pop() || '').replace(/-/g, ' ').replace(/\s+\d+\.{1,3}.*$/, '').replace(/\s+(with|\d).*$/i, '').trim();
+        games.push({ id: 'cc-' + (g.uuid || g.url), site, url: g.url, pgn: g.pgn, white: g.white.username, black: g.black.username, whiteElo: g.white.rating, blackElo: g.black.rating, result: pgnTag(g.pgn, 'Result') || '*', date: (pgnTag(g.pgn, 'Date') || '').replace(/\./g, '-'), time: g.time_class || '', end: g.end_time || 0, me, how, opening });
         if (games.length >= 40) break;
       }
       if (games.length >= 40) break;
     }
   } else {
-    const r = await fetch(`https://lichess.org/api/games/user/${encodeURIComponent(user)}?max=40&pgnInJson=true&clocks=false&evals=false&opening=true`, { headers: { ...UA, Accept: 'application/x-ndjson' } });
+    const r = await fetch(`https://lichess.org/api/games/user/${encodeURIComponent(user)}?max=40&pgnInJson=true&clocks=false&evals=false&opening=true${ago ? `&until=${until.getTime()}` : ''}`, { headers: { ...UA, Accept: 'application/x-ndjson' } });
     if (r.status === 404) return error('No Lichess player with that username.', 404);
     if (!r.ok) return error('Lichess did not answer. Try again in a minute.', 502);
     const lines = (await r.text()).split('\n').filter(Boolean);
@@ -245,10 +252,12 @@ async function importGames(url, env, ctx) {
       if (g.variant && g.variant !== 'standard' && g.variant !== 'fromPosition') continue;
       const w = g.players.white, b = g.players.black; const wn = (w.user && w.user.name) || 'Anonymous', bn = (b.user && b.user.name) || 'Anonymous';
       const me = wn.toLowerCase() === user.toLowerCase() ? 'w' : 'b';
-      games.push({ id: 'li-' + g.id, site, url: 'https://lichess.org/' + g.id, pgn: g.pgn, white: wn, black: bn, whiteElo: w.rating, blackElo: b.rating, result: pgnTag(g.pgn || '', 'Result') || '*', date: new Date(g.createdAt).toISOString().slice(0, 10), time: g.speed || '', end: g.lastMoveAt || g.createdAt, me });
+      const how = { mate: 'mate', resign: 'resign', outoftime: 'time', timeout: 'abandon', draw: 'draw', stalemate: 'draw' }[g.status] || 'other';
+      const opening = g.opening && g.opening.name ? g.opening.name.split(':')[0].trim() : '';
+      games.push({ id: 'li-' + g.id, site, url: 'https://lichess.org/' + g.id, pgn: g.pgn, white: wn, black: bn, whiteElo: w.rating, blackElo: b.rating, result: pgnTag(g.pgn || '', 'Result') || '*', date: new Date(g.createdAt).toISOString().slice(0, 10), time: g.speed || '', end: g.lastMoveAt || g.createdAt, me, how, opening });
     }
   }
-  const res = json({ user, site, games });
+  const res = json({ user, site, games, ago });
   res.headers.set('Cache-Control', 'public, max-age=300');
   ctx && ctx.waitUntil(cache.put(key, res.clone()));
   return res;

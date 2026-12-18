@@ -81,20 +81,44 @@ function addDrill(i, R = RS) {
 }
 // Every time your opponent made a mistake, the position after it is a puzzle: you to move, with a shot
 // that wins. Whether you found it in the game or not, it comes back in Train → Your game puzzles.
-function addGamePuzzles(R) {
-  const s = S(); s.mypuz = s.mypuz || [];
-  const src = `${R.headers.White || '?'} – ${R.headers.Black || '?'}`;
+function gamePuzzles(R) {
+  const out = [], src = `${R.headers.White || '?'} – ${R.headers.Black || '?'}`;
   for (let i = 0; i < R.moves.length - 1; i++) {
     const m = R.moves[i], c = R.cls[i]; if (m.color === R.me || !c || !['mistake', 'blunder'].includes(c.cls)) continue;
     const fen = R.fens[i + 1], an = R.an[i + 1] && R.an[i + 1].lines[0]; if (!an || !an.pv || !an.pv.length) continue;
-    const win = K.winFor(an, R.me); if (win < 70 || s.mypuz.some(p => p.fen === fen)) continue;
+    const win = K.winFor(an, R.me); if (win < 70 || out.some(p => p.fen === fen)) continue;
     const plies = an.mate != null ? Math.min(an.pv.length, Math.abs(an.mate) * 2 - 1) : Math.min(an.pv.length, 3);
     const sol = an.pv.slice(0, plies % 2 ? plies : plies - 1); if (!sol.length) continue;
     const mine = R.moves[i + 1]; const found = !!mine && mine.u === sol[0];
-    s.mypuz.push({ id: 'g' + A.uid(), fen, sol, pre: R.fens[i], last: m.u, theme: an.mate != null ? 'Mate' : 'Punish the mistake', src, move: Math.floor(i / 2) + 2, found, rating: Math.round(s.puz.r), created: Date.now(), tries: 0, solved: 0 });
+    out.push({ id: 'g' + A.uid(), fen, sol, pre: R.fens[i], last: m.u, theme: an.mate != null ? 'Mate' : 'Punish the mistake', src, move: Math.floor(i / 2) + 2, found, created: Date.now(), tries: 0, solved: 0 });
   }
+  return out;
+}
+function addGamePuzzles(R) {
+  const s = S(); s.mypuz = s.mypuz || [];
+  for (const p of gamePuzzles(R)) if (!s.mypuz.some(x => x.fen === p.fen)) s.mypuz.push({ ...p, rating: Math.round(s.puz.r) });
   s.mypuz = s.mypuz.slice(-300);
 }
+/* Scouting: a player's games reviewed from their opponents' side, so the puzzles are the positions right
+   after THEIR mistakes. You learn the shots that beat them. Background reviews wait while this runs. */
+A.scoutPack = async (games, o = {}) => {
+  const out = []; const pick = games.slice(0, o.max || 6); A.scouting = true;
+  try {
+    for (let gi = 0; gi < pick.length; gi++) {
+      const g = pick[gi]; const st = gameState({ pgn: g.pgn, me: g.me === 'w' ? 'b' : 'w', id: g.id }); if (!st) continue;
+      const n = Math.min(st.fens.length, 81);
+      for (let i = 0; i < n; i++) {
+        if (o.stop && o.stop()) return out;
+        st.an[i] = await K.analyse(st.fens[i], o.depth || 10, 2, { tag: 'scout' });
+        if (i > 0) classifyAt(i - 1, st);
+        o.progress && o.progress((gi + (i + 1) / n) / pick.length);
+      }
+      st.moves = st.moves.slice(0, n - 1);
+      for (const p of gamePuzzles(st)) out.push({ ...p, scout: o.name, opp: g.me === 'w' ? g.black : g.white });
+    }
+  } finally { A.scouting = false; }
+  return out;
+};
 function finish(R = RS) {
   if (R === RS) A.track('review');
   const sum = summary(R); const s = S(); const key = R.fens[R.fens.length - 1] + '|' + R.moves.length;
@@ -432,7 +456,7 @@ function gameState(g) {
   return st;
 }
 let bgBusy = false, bgBooted = false;
-const busy = () => (A.playLive && A.playLive() && A.cur() === 'play') || (R.token && !R.done && R.fens.length);
+const busy = () => A.scouting || (A.playLive && A.playLive() && A.cur() === 'play') || (R.token && !R.done && R.fens.length);
 async function bgTick() {
   if (bgBusy || !K.eng || busy()) return;
   const s = S(); s.reviewQ = s.reviewQ || [];
