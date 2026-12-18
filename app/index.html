@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>NextMove Chess</title>
+<meta name="claude:search" content="NextMove is a chess training app: play bots from beginner to Stockfish, review games with plain-English explanations, drill your own mistakes, solve rated puzzles and opening courses, and track progress with ratings and awards. Dark navy and gold interface with a full chessboard. Similar to chess.com or Lichess analysis and training.">
 <link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face{font-family:'Instrument Sans';src:url(fonts/instrument-sans.woff2) format('woff2-variations'),url(fonts/instrument-sans.woff2) format('woff2');font-weight:400 700;font-stretch:75% 100%;font-style:normal;font-display:swap}
@@ -957,6 +958,7 @@ body.streamer #meCard{visibility:hidden}
     <section><h3>Pieces</h3><div class="psets" id="psets"></div></section>
     <section><h3>Arrow colour</h3><div class="aswatches" id="arrowSw"></div></section>
     <section><h3>Square highlight colour</h3><div class="aswatches" id="markSw"></div><p class="small mute" style="margin-top:8px">On a laptop, hold Shift for green, Ctrl for red or Alt for blue while drawing arrows or highlights.</p></section>
+    <section><h3>Bot speed</h3><div class="seg" id="paceSeg"><button data-pace="natural">Natural — thinks like a person</button><button data-pace="quick">Quick</button><button data-pace="instant">Instant</button></div></section>
     <section><h3>Move names in explanations</h3><div class="seg" id="notSeg"><button data-n="plain">Plain English — “bishop takes the rook on g5”</button><button data-n="san">Chess notation — “Bxg5”</button></div></section>
     <section><h3>Sound</h3><div class="seg" id="sndStyle"><button data-ss="wood">Wood</button><button data-ss="soft">Soft</button><button data-ss="classic">Classic</button></div>
       <label class="f" style="margin-top:12px">Volume <input type="range" id="sVol" min="0" max="100" step="5"></label><button class="btn quiet" id="sndTest" type="button" style="padding:0;margin-top:4px">Play a test move</button></section>

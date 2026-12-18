@@ -218,6 +218,31 @@ function bookMove() {
   }
   return null;
 }
+/* How long a bot "thinks", like a person would: quick for book moves, forced moves and recaptures,
+   longer in busy middlegames, now and then a long think. Stronger bots take more care, and on the clock
+   they spend a slice of what's left. Settings › Bot speed: Natural, Quick or Instant. */
+const BOT_PACE = { natural: 1, quick: .35, instant: 0 };
+function botThink({ book, u, b, ck, mine }) {
+  const pace = BOT_PACE[A.ui().botPace || 'natural'] ?? 1; if (!pace) return 120;
+  const g = P.g, ply = g.history().length, legal = g.moves({ verbose: true }), last = g.history({ verbose: true }).pop();
+  const r = Math.random(), strong = Math.min(1, Math.max(0, ((b.r || 1200) - 400) / 2000));   // 0 for the weakest bot, 1 for full strength
+  const pieces = g.board().flat().filter(Boolean).length;
+  const recapture = last && last.captured && u && u.slice(2, 4) === last.to;
+  let f;   // share of a normal think
+  if (legal.length === 1) f = .15;
+  else if (book) f = ply < 4 ? .2 : .35;
+  else if (recapture) f = .3 + r * .2;
+  else {
+    const busy = Math.min(1, Math.max(0, (legal.length - 12) / 28)) + (g.in_check() ? .35 : 0) + (last && (last.captured || last.san.includes('+')) ? .25 : 0) + (legal.filter(m => m.captured).length > 3 ? .2 : 0);
+    f = (.45 + busy) * (pieces <= 10 ? .75 : 1) * (ply < 8 ? .6 : 1) * (.6 + strong * .7);   // openings go quicker
+    if (ply >= 14 && pieces > 12 && Math.random() < .1) f *= 2;   // a long think now and then
+  }
+  f *= .6 + r * .8;
+  let ms;
+  if (ck) { const slice = mine / (ck.base <= 60000 ? 30 : 34) + ck.inc * .7; ms = Math.min(mine * .12, Math.max(250, slice * f)); }
+  else ms = Math.min(12000, 500 + 3200 * f);
+  return ms * pace;
+}
 async function botMove() {
   P.thinking = true; render();
   const b = botObj(); const fen = P.g.fen(); const gid = P.g; const t0 = performance.now();
@@ -226,14 +251,13 @@ async function botMove() {
   const pace = !ck ? 1 : ck.base <= 60000 ? .5 : ck.base <= 180000 ? .7 : ck.base <= 300000 ? .85 : 1;
   const panic = ck && mine < 10000 ? .1 : ck && mine < 20000 ? .05 : 0;
   const slip = (b.rand || 0) + (ck ? (1 - pace) * .12 : 0) + panic;
-  let u = bookMove();
+  let u = bookMove(); const book = !!u;
   if (!u) {
     const legal = P.g.moves({ verbose: true });
     if (slip && Math.random() < slip) u = K.uciOf(legal[Math.floor(Math.random() * legal.length)]);
     else { const j = await K.eng.run(fen, { depth: Math.max(1, Math.round(b.depth * pace)), skill: b.skill != null ? Math.max(0, Math.round(b.skill * pace)) : 20, elo: b.elo ? Math.max(1320, Math.round(b.elo - (1 - pace) * 500)) : undefined, multipv: 1 }); u = j.best; }
   }
-  // spend clock time like a human: a slice of what's left, a bit random, quicker when short
-  const think = ck ? Math.min(mine * .12, Math.max(400, (mine / (ck.base <= 60000 ? 26 : 32) + ck.inc * .7) * (.55 + Math.random() * .9))) : 350 + Math.random() * 600;
+  const think = botThink({ book, u, b, ck, mine });
   const wait = think - (performance.now() - t0); if (wait > 0) await K.sleep(wait);
   if (gid !== P.g || P.over || P.g.fen() !== fen) { P.thinking = false; return; }
   const color = P.g.turn();

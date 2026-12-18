@@ -9,7 +9,7 @@ const DAY = 864e5, GOAL = 12;
 const A = { S, $$, uid, today, DAY, GOAL, views: {}, PUZ: [], EG: [], GAMB: [], COURSES: [], sample: null };
 
 /* ---------- settings ---------- */
-const UI_DEF = { board: 'blue', pieces: 'cburnett', sound: true, coords: true, anim: true, notation: 'plain', arrow: 'green', mark: 'red', bg: 'midnight', volume: .8, sstyle: 'wood', confirm: false, blunder: true, zen: false, streamer: false };
+const UI_DEF = { botPace: 'natural', board: 'blue', pieces: 'cburnett', sound: true, coords: true, anim: true, notation: 'plain', arrow: 'green', mark: 'red', bg: 'midnight', volume: .8, sstyle: 'wood', confirm: false, blunder: true, zen: false, streamer: false };
 const BGS = [['midnight', 'Midnight', 'radial-gradient(circle at 30% 0%,#1c2552,#0a0e1c 70%)'], ['royal', 'Club room', 'url(bg/royal.jpg) 60% 50%/cover'], ['spotlight', 'Spotlight', 'url(bg/arena.jpg) center/cover'], ['checkmate', 'Checkmate', 'url(bg/checkmate.jpg) 40% 50%/cover'], ['goldset', 'Gold set', 'url(bg/gold.jpg) center/cover'], ['neon', 'Neon knight', 'url(bg/neon.svg) center/cover'], ['tournament', 'Tournament hall', 'url(bg/tournament.jpg) center/cover'], ['bishop', 'Bishop', 'url(bg/bishop.jpg) 35% 50%/cover'], ['marble', 'Marble opening', 'url(bg/marble.jpg) center/cover'], ['sunrise', 'Sunrise', 'url(bg/sunrise.jpg) center/cover'], ['ice', 'Crystal', 'url(bg/ice.jpg) center/cover'], ['pieces', 'Pieces', ''], ['grid', 'Grid horizon', 'linear-gradient(transparent 45%,rgba(241,207,134,.25)),conic-gradient(rgba(241,207,134,.18) 25%,transparent 0 50%,rgba(241,207,134,.18) 0 75%,transparent 0) 0 0/16px 16px,#0a0e1c'], ['aurora', 'Aurora', 'radial-gradient(circle at 25% 30%,rgba(111,211,160,.45),transparent 50%),radial-gradient(circle at 75% 30%,rgba(150,120,255,.45),transparent 50%),radial-gradient(circle at 55% 85%,rgba(241,207,134,.35),transparent 50%),#0a0e1c'], ['stars', 'Night sky', 'radial-gradient(1px 1px at 10px 12px,#fff,transparent),radial-gradient(1px 1px at 40px 30px,#fff,transparent),radial-gradient(1px 1px at 70px 18px,#fff,transparent),radial-gradient(circle at 70% 0%,#1a1440,#05070f 70%)'], ['walnut', 'Walnut', 'repeating-linear-gradient(97deg,#2a1a10 0 4px,#32200f 4px 6px),#1a110b'], ['felt', 'Felt', 'radial-gradient(circle at 50% 30%,#1f5a40,#0b2a1e 75%)'], ['pure', 'Pure black', '#05060b']];
 const ARROWS = [['green', 'Green', '#4fcf8f'], ['gold', 'Champagne gold', '#e9b850'], ['blue', 'Blue', '#5b9dff'], ['red', 'Red', '#ff5a5a'], ['orange', 'Orange', '#f2a33a']];
 const MARKS = [['red', 'Red', '#ff5a5a'], ['green', 'Green', '#4fcf8f'], ['blue', 'Blue', '#5b9dff'], ['gold', 'Champagne gold', '#e9b850'], ['orange', 'Orange', '#f2a33a']];
@@ -45,6 +45,7 @@ function renderSettings() {
   $('#arrowSw').innerHTML = ARROWS.map(([k, n, c]) => `<button class="asw${u.arrow === k ? ' on' : ''}" data-a="${k}" style="--c:${c}"><i></i>${n}</button>`).join('');
   $('#markSw').innerHTML = MARKS.map(([k, n, c]) => `<button class="asw sq-sw${u.mark === k ? ' on' : ''}" data-m="${k}" style="--c:${c}"><i></i>${n}</button>`).join('');
   [...document.querySelectorAll('#notSeg button')].forEach(b => b.classList.toggle('on', b.dataset.n === u.notation));
+  [...document.querySelectorAll('#paceSeg button')].forEach(b => b.classList.toggle('on', b.dataset.pace === (u.botPace || 'natural')));
   $('#sSound').checked = u.sound; $('#sCoords').checked = u.coords; $('#sAnim').checked = u.anim;
   for (const k of ['confirm', 'blunder', 'zen', 'streamer']) { const el = $('#s_' + k); if (el) el.checked = !!u[k]; }
   if ($('#s_private')) $('#s_private').checked = !!S().private;
@@ -59,6 +60,7 @@ $('#psets').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) ret
 $('#arrowSw').onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; A.ui().arrow = b.dataset.a; K.save(); renderSettings(); };
 $('#markSw').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; A.ui().mark = b.dataset.m; K.save(); renderSettings(); };
 $('#bgSw').onclick = e => { const b = e.target.closest('[data-bg]'); if (!b) return; if (A.PLUS_BGS && A.PLUS_BGS.includes(b.dataset.bg) && A.locked('bg')) { A.showPlus('bg'); return; } A.ui().bg = b.dataset.bg; K.save(); applyUI(); renderSettings(); };
+$('#paceSeg').onclick = e => { const b = e.target.closest('[data-pace]'); if (!b) return; A.ui().botPace = b.dataset.pace; K.save(); renderSettings(); };
 $('#notSeg').onclick = e => { const b = e.target.closest('[data-n]'); if (!b) return; A.ui().notation = b.dataset.n; K.save(); renderSettings(); A.refresh(); };
 $('#sSound').onchange = e => { A.ui().sound = e.target.checked; K.save(); };
 $('#sndStyle').onclick = e => { const b = e.target.closest('[data-ss]'); if (!b) return; A.ui().sstyle = b.dataset.ss; K.save(); renderSettings(); A.sound('move'); };
