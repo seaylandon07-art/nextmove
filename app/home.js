@@ -174,7 +174,7 @@ function renderBots() {
   const me = A.botForMe().i; const pick = [Math.max(0, me - 1), me, Math.min(A.BOTS.length - 1, me + 1), Math.min(A.BOTS.length - 1, me + 2)];
   const uniq = [...new Set(pick)];
   $('#homeBots').innerHTML = uniq.map(i => { const b = A.BOTS[i]; return `<button class="qbot" data-bot="${i}"><span class="av" data-av="${esc(b.n)}" data-icon="${b.icon || ''}"></span><span><b>${esc(b.n)}</b><small>${b.r} · ${i < me ? 'warm-up' : i === me ? 'your level' : 'a challenge'}</small></span></button>`; }).join('');
-  $('#homeBots').querySelectorAll('.av').forEach(el => A.avatar(el, el.dataset.av, el.dataset.icon));
+  $('#homeBots').querySelectorAll('.av').forEach(el => A.avatar(el, el.dataset.av, el.dataset.icon, true));
 }
 $('#homeBots').onclick = e => { const b = e.target.closest('[data-bot]'); if (b) A.quickBot(+b.dataset.bot); };
 $('#homeFriend').onclick = () => A.playOnline();

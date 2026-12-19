@@ -11,7 +11,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const KEY = 'kingside-v1';
 const DEF = () => ({ v: 1, t: 0, name: '', depth: 14, games: [], reviews: [], drills: [], conv: [], puz: { r: 800, rd: 300, vol: .06, n: 0, t: 0, hist: [], done: {} }, eg: {}, op: {} });
 // saves from before NextMove Rating: keep the old number as the starting point with a wide ±
-function migrate(x) { const R = window.NMRating; if (!R || !x) return x; R.ensure(x.puz, (x.puz.hist || []).length >= 20 ? 200 : 300); if (x.elo) R.ensure(x.elo, (x.elo.n || 0) >= 10 ? 200 : 300); return x; }
+function migrate(x) {
+  if (x && x.ui && !x.ui.look) { x.ui.look = 'club'; x.ui.accent = 'lime'; if (!x.ui.bg || x.ui.bg === 'midnight') x.ui.bg = 'club'; if (!x.ui.board || x.ui.board === 'blue') x.ui.board = 'club'; x.ui.lookNote = 1; }
+  const R = window.NMRating; if (!R || !x) return x; R.ensure(x.puz, (x.puz.hist || []).length >= 20 ? 200 : 300); if (x.elo) R.ensure(x.elo, (x.elo.n || 0) >= 10 ? 200 : 300); return x; }
 let S = DEF();
 try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(DEF(), JSON.parse(raw)); } catch (e) { }
 migrate(S);

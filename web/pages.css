@@ -1,0 +1,34 @@
+/* The Club look for the pages outside the app (profile, help, privacy, terms, licences).
+   Follows the look and accent the visitor picked in the app; Classic leaves these pages as they were. */
+@font-face{font-family:'Big Shoulders';src:url(/fonts/big-shoulders.woff2) format('woff2-variations'),url(/fonts/big-shoulders.woff2) format('woff2');font-weight:100 900;font-display:swap}
+html[data-look=club]{--bg:#0b0b0c;--panel:#141415;--line:#2a2a2d;--ink:#f3f1e9;--mute:#918f88;--gold:#c8ff3e;--gold2:#c8ff3e;--disp:'Big Shoulders',system-ui,sans-serif}
+html[data-look=club][data-accent=orange]{--gold:#ff5a1f;--gold2:#ff5a1f}
+html[data-look=club][data-accent=ice]{--gold:#6fe3ff;--gold2:#6fe3ff}
+html[data-look=club][data-accent=pink]{--gold:#ff4d9a;--gold2:#ff4d9a}
+html[data-look=club][data-accent=gold]{--gold:#f1cf86;--gold2:#f1cf86}
+html[data-look=club][data-accent=white]{--gold:#f3f1e9;--gold2:#f3f1e9}
+html[data-look=club] body{background:#0b0b0c;color:#f3f1e9}
+html[data-look=club] a{color:var(--gold)}
+html[data-look=club] main>p,html[data-look=club] main>ul li,html[data-look=club] main>ol li{color:#b9b6ad}
+html[data-look=club] .mute{color:#918f88}
+html[data-look=club] :is(h1,h2,.ch,.brand){font-family:var(--disp);text-transform:uppercase;letter-spacing:.02em;font-weight:800}
+html[data-look=club] h1{font-size:44px;line-height:1}
+html[data-look=club] .brand{font-size:22px;font-weight:900;letter-spacing:.04em}
+html[data-look=club] .brand img{border-radius:4px}
+/* profile */
+html[data-look=club] :is(.card,.num){border-radius:6px;box-shadow:inset 0 0 0 1px var(--line)}
+html[data-look=club] .ban::after{background:linear-gradient(180deg,transparent 25%,#141415)}
+html[data-look=club] .card:is([data-ban=midnight],[data-ban=board]) .ban{background:repeating-conic-gradient(#202022 0 25%,#141415 0 50%) 0 0/56px 56px;box-shadow:inset 0 5px 0 var(--gold)}
+html[data-look=club] .card[data-ban=board] .ban{background-size:28px 28px}
+html[data-look=club] .av{border-radius:6px;background:#1d1d1f;box-shadow:inset 0 0 0 2px var(--gold)}
+html[data-look=club] .av em{border-radius:4px;box-shadow:0 0 0 4px #141415;font-family:var(--disp);font-size:20px}
+html[data-look=club] .badge{border-radius:3px;background:var(--gold)}
+html[data-look=club] .btn{border-radius:4px;font-family:var(--disp);text-transform:uppercase;letter-spacing:.05em;font-size:16px;font-weight:800}
+html[data-look=club] .btn.gold{background:var(--gold);color:#0e1300}
+html[data-look=club] .btn.ghost{background:none;box-shadow:inset 0 0 0 1.5px #f3f1e9}
+html[data-look=club] .num b{font-family:var(--disp);font-stretch:normal;font-weight:800;font-size:38px;line-height:1.1}
+html[data-look=club] .aw{border-radius:4px;background:#1d1d1f}
+html[data-look=club] .aw i{background:#141415}
+html[data-look=club] .bn{border-radius:4px;background:#1d1d1f}
+html[data-look=club] .g .r{font-family:var(--disp);font-size:17px}
+html[data-look=club] .head h1{text-transform:none;font-family:inherit;font-size:30px;letter-spacing:-.02em}

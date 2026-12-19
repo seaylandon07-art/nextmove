@@ -2,15 +2,15 @@
 {
 const { esc, $ } = K; const { S, $$ } = A;
 const BOTS = [
-  { id: 'milo', n: 'Milo', r: 400, bio: 'Just learned how the knight moves', skill: 0, depth: 1, rand: .35 },
-  { id: 'ava', n: 'Ava', r: 650, bio: 'Attacks everything, defends nothing', skill: 0, depth: 2, rand: .15, book: true },
-  { id: 'theo', n: 'Theo', r: 850, bio: 'Careful beginner, slow to castle', skill: 2, depth: 3, rand: .05 },
-  { id: 'nora', n: 'Nora', r: 1050, bio: 'Plays the London System every game', skill: 4, depth: 5, rand: .02, line: { w: 'London System', b: 'Caro-Kann: Classical' } },
-  { id: 'gus', n: 'Gus', r: 1200, bio: 'The gambiteer — will sacrifice a pawn on move two', skill: 6, depth: 6, gambits: true },
-  { id: 'victor', n: 'Victor', r: 1350, bio: 'Trades pieces and grinds endgames', skill: 8, depth: 8, book: true },
-  { id: 'iris', n: 'Iris', r: 1550, bio: 'Sharp tactician who loves the Sicilian', elo: 1550, depth: 10, line: { b: 'Sicilian: Najdorf' }, book: true },
-  { id: 'dmitri', n: 'Dmitri', r: 1800, bio: 'Strong club player, deep opening prep', elo: 1800, depth: 12, book: true },
-  { id: 'sofia', n: 'Sofia', r: 2100, bio: 'Expert — punishes every slip', elo: 2100, depth: 14, book: true },
+  { id: 'milo', n: 'Milo', r: 400, bio: 'Still learning how the horse moves. Be nice.', skill: 0, depth: 1, rand: .35 },
+  { id: 'ava', n: 'Ava', r: 650, bio: 'Attacks everything. Defends nothing.', skill: 0, depth: 2, rand: .15, book: true },
+  { id: 'theo', n: 'Theo', r: 850, bio: 'Careful. Too careful. Hangs a piece anyway.', skill: 2, depth: 3, rand: .05 },
+  { id: 'nora', n: 'Nora', r: 1050, bio: 'Plays the London every game. Every single one.', skill: 4, depth: 5, rand: .02, line: { w: 'London System', b: 'Caro-Kann: Classical' } },
+  { id: 'gus', n: 'Gus', r: 1200, bio: 'Hands you a pawn on move two. It’s a trap.', skill: 6, depth: 6, gambits: true },
+  { id: 'victor', n: 'Victor', r: 1350, bio: 'Trades everything, then grinds you down.', skill: 8, depth: 8, book: true },
+  { id: 'iris', n: 'Iris', r: 1550, bio: 'Sicilian player. Sees the tactic before you do.', elo: 1550, depth: 10, line: { b: 'Sicilian: Najdorf' }, book: true },
+  { id: 'dmitri', n: 'Dmitri', r: 1800, bio: 'Club veteran. Knows your opening better than you.', elo: 1800, depth: 12, book: true },
+  { id: 'sofia', n: 'Sofia', r: 2100, bio: 'One slip and it’s over.', elo: 2100, depth: 14, book: true },
   { id: 'sf', n: 'Stockfish', r: 3000, bio: 'Full strength. Good luck.', depth: 18, icon: 'i-cpu' }];
 const TCS = { none: null, '1+0': [60, 0], '3+2': [180, 2], '5+3': [300, 3], '10+0': [600, 0] };
 const P = { coach: null, coachLog: [], coachAcc: [], view: null, seenN: 0, mode: 'bot', bot: 3, color: 'w', tc: 'none', open: 'auto', g: null, me: 'w', over: false, thinking: false, clocks: null, showEval: false, evalLine: null, line: null, online: null };
@@ -138,7 +138,7 @@ function renderSetup() {
   renderPlayerBots();
   $('#bots').innerHTML = BOTS.map((b, i) => `<button class="bot${i === P.bot ? ' on' : ''}${beat.has(b.id) ? ' beaten' : ''}" data-i="${i}"><span class="av" data-av="${esc(b.n)}" data-icon="${b.icon || ''}"></span><span><b>${esc(b.n)}</b><small>${esc(b.bio)}</small></span><em>${beat.has(b.id) ? '<i class="won" title="Beaten">✓</i>' : ''}${b.r}</em></button>`).join('');
   $$('#hcapSeg button').forEach(x => x.classList.toggle('on', x.dataset.hc === (P.hcap || ''))); $('#hcapSec').hidden = P.mode !== 'bot';
-  $$('#bots .av').forEach(el => A.avatar(el, el.dataset.av, el.dataset.icon));
+  $$('#bots .av').forEach(el => A.avatar(el, el.dataset.av, el.dataset.icon, true));
   $$('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === P.mode));
   $$('#colorSeg button').forEach(b => b.classList.toggle('on', b.dataset.color === P.color));
   $$('#tcSeg button').forEach(b => b.classList.toggle('on', b.dataset.tc === P.tc));
@@ -254,7 +254,7 @@ function drawPlayers(viewFen) {
     el.querySelector('.nm').textContent = n[c];
     el.querySelector('.mat').innerHTML = A.material(fen, c);
     const isBot = P.mode === 'bot' && P.g && c !== P.me;
-    A.avatar(el.querySelector('.av'), isBot ? botObj().n : n[c], isBot ? botObj().icon : null);
+    A.avatar(el.querySelector('.av'), isBot ? botObj().n : n[c], isBot ? botObj().icon : null, isBot && !botObj().pb);
   }
 }
 function drawClocks() {
@@ -462,6 +462,7 @@ function endGame(res, text, remote) {
   if (P.over) return;
   if (P.mode === 'online' && P.g.history().length < 2 && !/checkmate|stalemate/i.test(text)) text = `${text} · game aborted, no rating change`;
   P.over = true; P.result = text; P.g.header('Result', res);
+  if (/checkmate/i.test(text) && A.ui().anim) { const st = $('#play .board') || $('#play .bd'); if (st) { st.classList.remove('slam'); void st.offsetWidth; st.classList.add('slam'); setTimeout(() => st.classList.remove('slam'), 600); } }
   const n = names();
   upsertGame(res); A.queueReview(P.gid); applyElo(res); A.track('game_' + P.mode);
   if (P.mode !== 'local' && ((res === '1-0' && P.me === 'w') || (res === '0-1' && P.me === 'b'))) A.confetti(); setTimeout(() => A.plusMoment && A.plusMoment('Nice win.'), 4000);

@@ -26,7 +26,7 @@ h1{margin:0;font-size:30px;letter-spacing:-.02em}.badge{display:inline-block;ver
 .empty{padding:26px 18px;text-align:center;color:var(--mute)}
 .gate{text-align:center;margin:14vh auto;max-width:420px}
 @media(max-width:700px){.head{grid-template-columns:auto minmax(0,1fr);padding:0 16px 18px}.acts{grid-column:1/-1}.av{width:88px;height:88px;border-radius:24px;font-size:44px}.av img{width:64px;height:64px}h1{font-size:24px}.nums{grid-template-columns:repeat(2,minmax(0,1fr))}.g{grid-template-columns:70px minmax(0,1fr) 54px;padding:10px 14px}}
-</style></head><body>
+</style><script>try{var u=(JSON.parse(localStorage.getItem('kingside-v1')||'{}').ui)||{},d=document.documentElement;d.dataset.look=u.look==='classic'?'classic':'club';d.dataset.accent=u.accent||'lime'}catch(e){document.documentElement.dataset.look='club'}</script><link rel="stylesheet" href="/pages.css"></head><body>
 <header class="top"><a class="brand" href="/"><img src="/icons/icon-192.png" alt="">NextMove</a><a class="btn gold play" href="/">Play on NextMove</a></header>
 <main id="main"><div class="empty">Loading profile…</div></main>
 <script>
@@ -46,7 +46,7 @@ let token = null; try { token = localStorage.getItem('nm-token'); } catch (e) { 
   const res = g => { if (!g.me) return ['', 'd']; if (g.result === '1/2-1/2') return ['Draw', 'd']; const w = (g.result === '1-0') === (g.me === 'w'); return [w ? 'Won' : 'Lost', w ? 'w' : 'l']; };
   const mine = token ? await fetch('/api/me', { headers: { authorization: 'Bearer ' + token } }).then(x => x.ok ? x.json() : null).catch(() => null) : null;
   const self = mine && mine.user && mine.user.username.toLowerCase() === p.username.toLowerCase();
-  document.getElementById('main').innerHTML = `<div class="card" style="--ban:${esc(BN[p.banner] || BN.midnight)}"><div class="ban"></div><div class="head">
+  document.getElementById('main').innerHTML = `<div class="card" data-ban="${BN[p.banner] ? esc(p.banner) : 'midnight'}" style="--ban:${esc(BN[p.banner] || BN.midnight)}"><div class="ban"></div><div class="head">
       <div class="av">${PC[T[2]]}<em>${L}</em></div>
       <div><h1>${esc(p.username)}${p.plus ? '<span class="badge">Plus</span>' : ''}${p.founder ? '<span class="badge">Founder</span>' : ''}</h1><div class="meta">${T[1]} · level ${L} · joined ${new Date(p.created).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</div></div>
       <div class="acts">${self ? '<a class="btn ghost" href="/#progress">Edit profile</a>' : `<button class="btn gold" id="addF">${token ? 'Add friend' : 'Sign in to add friend'}</button>`}<button class="btn ghost" id="share">Share</button></div></div></div>

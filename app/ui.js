@@ -9,8 +9,8 @@ const DAY = 864e5, GOAL = 12;
 const A = { S, $$, uid, today, DAY, GOAL, views: {}, PUZ: [], EG: [], GAMB: [], COURSES: [], sample: null };
 
 /* ---------- settings ---------- */
-const UI_DEF = { botPace: 'natural', board: 'blue', pieces: 'cburnett', sound: true, coords: true, anim: true, notation: 'plain', arrow: 'green', mark: 'red', bg: 'midnight', volume: .8, sstyle: 'wood', confirm: false, blunder: true, zen: false, streamer: false };
-const BGS = [['midnight', 'Midnight', 'radial-gradient(circle at 30% 0%,#1c2552,#0a0e1c 70%)'], ['royal', 'Club room', 'url(bg/royal.jpg) 60% 50%/cover'], ['spotlight', 'Spotlight', 'url(bg/arena.jpg) center/cover'], ['checkmate', 'Checkmate', 'url(bg/checkmate.jpg) 40% 50%/cover'], ['goldset', 'Gold set', 'url(bg/gold.jpg) center/cover'], ['neon', 'Neon knight', 'url(bg/neon.svg) center/cover'], ['tournament', 'Tournament hall', 'url(bg/tournament.jpg) center/cover'], ['bishop', 'Bishop', 'url(bg/bishop.jpg) 35% 50%/cover'], ['marble', 'Marble opening', 'url(bg/marble.jpg) center/cover'], ['sunrise', 'Sunrise', 'url(bg/sunrise.jpg) center/cover'], ['ice', 'Crystal', 'url(bg/ice.jpg) center/cover'], ['pieces', 'Pieces', ''], ['grid', 'Grid horizon', 'linear-gradient(transparent 45%,rgba(241,207,134,.25)),conic-gradient(rgba(241,207,134,.18) 25%,transparent 0 50%,rgba(241,207,134,.18) 0 75%,transparent 0) 0 0/16px 16px,#0a0e1c'], ['aurora', 'Aurora', 'radial-gradient(circle at 25% 30%,rgba(111,211,160,.45),transparent 50%),radial-gradient(circle at 75% 30%,rgba(150,120,255,.45),transparent 50%),radial-gradient(circle at 55% 85%,rgba(241,207,134,.35),transparent 50%),#0a0e1c'], ['stars', 'Night sky', 'radial-gradient(1px 1px at 10px 12px,#fff,transparent),radial-gradient(1px 1px at 40px 30px,#fff,transparent),radial-gradient(1px 1px at 70px 18px,#fff,transparent),radial-gradient(circle at 70% 0%,#1a1440,#05070f 70%)'], ['walnut', 'Walnut', 'repeating-linear-gradient(97deg,#2a1a10 0 4px,#32200f 4px 6px),#1a110b'], ['felt', 'Felt', 'radial-gradient(circle at 50% 30%,#1f5a40,#0b2a1e 75%)'], ['pure', 'Pure black', '#05060b']];
+const UI_DEF = { look: 'club', accent: 'lime', botPace: 'natural', board: 'club', pieces: 'cburnett', sound: true, coords: true, anim: true, notation: 'plain', arrow: 'green', mark: 'red', bg: 'club', volume: .8, sstyle: 'wood', confirm: false, blunder: true, zen: false, streamer: false };
+const BGS = [['club', 'Club black', 'conic-gradient(#161617 25%,#0b0b0c 0 50%,#161617 0 75%,#0b0b0c 0) 0 0/28px 28px'], ['midnight', 'Midnight', 'radial-gradient(circle at 30% 0%,#1c2552,#0a0e1c 70%)'], ['royal', 'Club room', 'url(bg/royal.jpg) 60% 50%/cover'], ['spotlight', 'Spotlight', 'url(bg/arena.jpg) center/cover'], ['checkmate', 'Checkmate', 'url(bg/checkmate.jpg) 40% 50%/cover'], ['goldset', 'Gold set', 'url(bg/gold.jpg) center/cover'], ['neon', 'Neon knight', 'url(bg/neon.svg) center/cover'], ['tournament', 'Tournament hall', 'url(bg/tournament.jpg) center/cover'], ['bishop', 'Bishop', 'url(bg/bishop.jpg) 35% 50%/cover'], ['marble', 'Marble opening', 'url(bg/marble.jpg) center/cover'], ['sunrise', 'Sunrise', 'url(bg/sunrise.jpg) center/cover'], ['ice', 'Crystal', 'url(bg/ice.jpg) center/cover'], ['pieces', 'Pieces', ''], ['grid', 'Grid horizon', 'linear-gradient(transparent 45%,rgba(241,207,134,.25)),conic-gradient(rgba(241,207,134,.18) 25%,transparent 0 50%,rgba(241,207,134,.18) 0 75%,transparent 0) 0 0/16px 16px,#0a0e1c'], ['aurora', 'Aurora', 'radial-gradient(circle at 25% 30%,rgba(111,211,160,.45),transparent 50%),radial-gradient(circle at 75% 30%,rgba(150,120,255,.45),transparent 50%),radial-gradient(circle at 55% 85%,rgba(241,207,134,.35),transparent 50%),#0a0e1c'], ['stars', 'Night sky', 'radial-gradient(1px 1px at 10px 12px,#fff,transparent),radial-gradient(1px 1px at 40px 30px,#fff,transparent),radial-gradient(1px 1px at 70px 18px,#fff,transparent),radial-gradient(circle at 70% 0%,#1a1440,#05070f 70%)'], ['walnut', 'Walnut', 'repeating-linear-gradient(97deg,#2a1a10 0 4px,#32200f 4px 6px),#1a110b'], ['felt', 'Felt', 'radial-gradient(circle at 50% 30%,#1f5a40,#0b2a1e 75%)'], ['pure', 'Pure black', '#05060b']];
 const ARROWS = [['green', 'Green', '#4fcf8f'], ['gold', 'Champagne gold', '#e9b850'], ['blue', 'Blue', '#5b9dff'], ['red', 'Red', '#ff5a5a'], ['orange', 'Orange', '#f2a33a']];
 const MARKS = [['red', 'Red', '#ff5a5a'], ['green', 'Green', '#4fcf8f'], ['blue', 'Blue', '#5b9dff'], ['gold', 'Champagne gold', '#e9b850'], ['orange', 'Orange', '#f2a33a']];
 K.markColor = () => (MARKS.find(a => a[0] === A.ui().mark) || MARKS[0])[2];
@@ -20,9 +20,9 @@ A.boards = [];
 A.applyUI = () => applyUI();
 function applyUI() {
   const u = A.ui();
-  document.documentElement.dataset.board = u.board;
+  document.documentElement.dataset.board = u.board; document.documentElement.dataset.look = u.look === 'classic' ? 'classic' : 'club'; document.documentElement.dataset.accent = u.accent || 'lime';
   document.body.classList.toggle('nocoords', !u.coords); document.body.classList.toggle('zen', !!u.zen); document.body.classList.toggle('streamer', !!u.streamer);
-  document.body.dataset.bg = u.bg || 'midnight';
+  document.body.dataset.bg = u.bg || 'club';
   if (u.bg === 'pieces' && K.PIECESETS) $('#bgfx').style.setProperty('--piecebg', `url("${pieceTile(u.pieces)}")`);
   if (K.PIECESETS && K.PIECESETS[u.pieces]) K.setPieces(K.PIECESETS[u.pieces]);
   A.boards.forEach(b => { b.noAnim = !u.anim; b.render(); });
@@ -35,10 +35,14 @@ function pieceTile(set) {
   const img = spots.map(([p, x, y, r]) => `<image href="${P[p]}" x="${x}" y="${y}" width="56" height="56" transform="rotate(${r} ${x + 28} ${y + 28})"/>`).join('');
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="300" height="300">${img}</svg>`);
 }
-const BOARDS = [['blue', '#e8e3d6', '#7a84ab'], ['green', '#ebecd0', '#739552'], ['walnut', '#f0d9b5', '#b58863'], ['graphite', '#d4d4cf', '#7b7e85'], ['night', '#9aa4b1', '#4f5b6b'], ['contrast', '#f4f1e8', '#2f5d8a']];
+const BOARDS = [['club', '#ebe8dc', '#74776f'], ['blue', '#e8e3d6', '#7a84ab'], ['green', '#ebecd0', '#739552'], ['walnut', '#f0d9b5', '#b58863'], ['graphite', '#d4d4cf', '#7b7e85'], ['night', '#9aa4b1', '#4f5b6b'], ['contrast', '#f4f1e8', '#2f5d8a']];
+const ACCENTS = [['lime', 'Lime', '#c8ff3e'], ['orange', 'Orange', '#ff5a1f'], ['ice', 'Ice', '#6fe3ff'], ['pink', 'Pink', '#ff4d9a'], ['gold', 'Champagne gold', '#f1cf86'], ['white', 'Bone', '#f3f1e9']];
 function renderSettings() {
   const u = A.ui();
-  $('#bgSw').innerHTML = BGS.map(([k, n, css]) => `<button class="bgo${(u.bg || 'midnight') === k ? ' on' : ''}" data-bg="${k}">${A.PLUS_BGS && A.PLUS_BGS.includes(k) && A.locked && A.locked('bg') ? '<span class="lockt">Plus</span>' : ''}<i style="background:${k === 'pieces' ? `url('${pieceTile(u.pieces)}') 0 0/90px 90px,#0a0e1c` : css}"></i>${n}</button>`).join('');
+  $$('#lookSeg button').forEach(b => b.classList.toggle('on', b.dataset.look === (u.look === 'classic' ? 'classic' : 'club')));
+  $('#accSec').hidden = u.look === 'classic';
+  $('#accSw').innerHTML = ACCENTS.map(([k, n, c]) => `<button type="button" class="${(u.accent || 'lime') === k ? 'on' : ''}" data-acc="${k}" style="--c:${c}" aria-label="${n} accent" title="${n}"></button>`).join('');
+  $('#bgSw').innerHTML = BGS.map(([k, n, css]) => `<button class="bgo${(u.bg || 'club') === k ? ' on' : ''}" data-bg="${k}">${A.PLUS_BGS && A.PLUS_BGS.includes(k) && A.locked && A.locked('bg') ? '<span class="lockt">Plus</span>' : ''}<i style="background:${k === 'pieces' ? `url('${pieceTile(u.pieces)}') 0 0/90px 90px,#0a0e1c` : css}"></i>${n}</button>`).join('');
   $('#swatches').innerHTML = BOARDS.map(([n, a, b]) => `<button class="sw${u.board === n ? ' on' : ''}" data-b="${n}" style="--a:${a};--b:${b}" aria-label="${n} board"><i></i><i></i><i></i><i></i></button>`).join('');
   $('#psets').innerHTML = Object.keys(K.PIECESETS || {}).map(n => `<button class="pset${u.pieces === n ? ' on' : ''}" data-p="${n}" aria-label="${n} pieces">${['wn', 'wq', 'bk'].map(p => `<img alt="" src="${K.PIECESETS[n][p]}">`).join('')}</button>`).join('');
   $$('#sndStyle button').forEach(b => b.classList.toggle('on', b.dataset.ss === (u.sstyle || 'wood'))); $('#sVol').value = Math.round((u.volume ?? .8) * 100);
@@ -60,6 +64,16 @@ $('#psets').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) ret
 $('#arrowSw').onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; A.ui().arrow = b.dataset.a; K.save(); renderSettings(); };
 $('#markSw').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; A.ui().mark = b.dataset.m; K.save(); renderSettings(); };
 $('#bgSw').onclick = e => { const b = e.target.closest('[data-bg]'); if (!b) return; if (A.PLUS_BGS && A.PLUS_BGS.includes(b.dataset.bg) && A.locked('bg')) { A.showPlus('bg'); return; } A.ui().bg = b.dataset.bg; K.save(); applyUI(); renderSettings(); };
+// Look: the new club look or the classic one. Switching also swaps the default background and board,
+// but leaves any background or board the player picked themselves alone.
+$('#lookSeg').onclick = e => {
+  const b = e.target.closest('[data-look]'); if (!b) return; const u = A.ui(), to = b.dataset.look; if (u.look === to) return;
+  u.look = to;
+  if (to === 'classic') { if (u.bg === 'club') u.bg = 'midnight'; if (u.board === 'club') u.board = 'blue'; }
+  else { if (u.bg === 'midnight') u.bg = 'club'; if (u.board === 'blue') u.board = 'club'; }
+  K.save(); applyUI(); renderSettings();
+};
+$('#accSw').onclick = e => { const b = e.target.closest('[data-acc]'); if (!b) return; A.ui().accent = b.dataset.acc; K.save(); applyUI(); renderSettings(); };
 $('#paceSeg').onclick = e => { const b = e.target.closest('[data-pace]'); if (!b) return; A.ui().botPace = b.dataset.pace; K.save(); renderSettings(); };
 $('#notSeg').onclick = e => { const b = e.target.closest('[data-n]'); if (!b) return; A.ui().notation = b.dataset.n; K.save(); renderSettings(); A.refresh(); };
 $('#sSound').onchange = e => { A.ui().sound = e.target.checked; K.save(); };
@@ -299,7 +313,46 @@ A.playShow = async (sh) => {
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-show]'); if (b) A.playShow(A.shows[+b.dataset.show]); });
 const AVC = ['#c2553d', '#3d7cc2', '#7b5cc2', '#2f9a7a', '#b8892e', '#c23d7b', '#5a8a3a', '#4b6b8a', '#8a4b4b', '#3a8a8a'];
-A.avatar = (el, name, icon) => {
+/* Bot portraits: one flat, geometric style for the whole ladder, so the bots read as a cast of characters. */
+const FACES = {
+  milo:   { bg: '#f2b632', skin: '#f6cfa6', hair: '#6b3f1d', shirt: '#2f6fd0', kind: 'cap', mouth: 'grin' },
+  ava:    { bg: '#ff5a5a', skin: '#e9b48a', hair: '#1c1c1f', shirt: '#f3f1e9', kind: 'bun', mouth: 'smirk', brow: 'up' },
+  theo:   { bg: '#5fb3a1', skin: '#c98f62', hair: '#2a1a12', shirt: '#e8e3d6', kind: 'flat', mouth: 'flat', glasses: 1 },
+  nora:   { bg: '#8f7ad6', skin: '#f3d2b3', hair: '#b5532a', shirt: '#1f2a44', kind: 'bob', mouth: 'smile' },
+  gus:    { bg: '#e07a2f', skin: '#eec39a', hair: '#3a2416', shirt: '#7d1f1f', kind: 'curly', mouth: 'tache', brow: 'up' },
+  victor: { bg: '#6d7a8c', skin: '#e2b996', hair: '#c9c9c9', shirt: '#23262b', kind: 'bald', mouth: 'beard' },
+  iris:   { bg: '#2fa8c9', skin: '#b97a4f', hair: '#14131a', shirt: '#f2c230', kind: 'long', mouth: 'smirk', brow: 'down' },
+  dmitri: { bg: '#3d4a2f', skin: '#eac7a4', hair: '#55595e', shirt: '#101113', kind: 'slick', mouth: 'flat', brow: 'heavy' },
+  sofia:  { bg: '#1b1b1d', skin: '#d9a279', hair: '#7a1730', shirt: '#c8ff3e', kind: 'pony', mouth: 'flat', brow: 'down' }
+};
+K.face = id => {
+  const f = FACES[String(id || '').toLowerCase()]; if (!f) return '';
+  const ink = '#151515', H = f.hair;
+  const hairBack = { long: `<path d="M9 40V19a11 11 0 0 1 22 0v21z" fill="${H}"/>`, bob: `<path d="M8.5 29V19a11.5 11.5 0 0 1 23 0v10z" fill="${H}"/>`, pony: `<path d="M29 12c6 1 7 9 4 16l-3-2z" fill="${H}"/>`, bun: `<circle cx="20" cy="6.5" r="4.5" fill="${H}"/>`, curly: `<g fill="${H}"><circle cx="11" cy="15" r="5"/><circle cx="29" cy="15" r="5"/><circle cx="15" cy="9.5" r="5"/><circle cx="25" cy="9.5" r="5"/><circle cx="20" cy="8" r="5"/></g>` }[f.kind] || '';
+  const hairFront = {
+    cap: `<path d="M10.5 17a9.5 9.5 0 0 1 19 0z" fill="#d23b2f"/><rect x="9" y="16" width="16" height="3" rx="1.5" fill="#a82a20"/>`,
+    bun: `<path d="M11 19a9 9 0 0 1 18 0c-4 0-7-2-9-5-2 3-5 5-9 5z" fill="${H}"/>`,
+    flat: `<path d="M11 18v-6h18v6c-3-2-15-2-18 0z" fill="${H}"/>`,
+    bob: `<path d="M11 20a9 9 0 0 1 18 0c-6 0-11-2-13-6-1 3-3 5-5 6z" fill="${H}"/>`,
+    curly: '',
+    bald: `<rect x="9.5" y="18" width="3" height="7" rx="1.5" fill="${H}"/><rect x="27.5" y="18" width="3" height="7" rx="1.5" fill="${H}"/>`,
+    long: `<path d="M11 21a9 9 0 0 1 18 0c-3-1-5-4-5-7-3 4-8 6-13 7z" fill="${H}"/>`,
+    slick: `<path d="M11 18a9 9 0 0 1 18 0c-2-3-6-4-10-4-3 0-6 1-8 4z" fill="${H}"/>`,
+    pony: `<path d="M11 19a9 9 0 0 1 18 0c-3 0-5-2-6-5-3 3-7 5-12 5z" fill="${H}"/>`
+  }[f.kind];
+  const brow = { up: `<path d="M14 18.2l4-1.2M22 17l4 1.2" stroke="${ink}" stroke-width="1.2" stroke-linecap="round"/>`, down: `<path d="M14 17.2l4 1.2M22 18.4l4-1.2" stroke="${ink}" stroke-width="1.3" stroke-linecap="round"/>`, heavy: `<path d="M13.5 18h5M21.5 18h5" stroke="${ink}" stroke-width="1.9" stroke-linecap="round"/>` }[f.brow] || '';
+  const mouth = {
+    grin: `<path d="M16.5 26h7a3.5 3.5 0 0 1-7 0z" fill="${ink}"/>`, smile: `<path d="M17 26.2q3 2.4 6 0" fill="none" stroke="${ink}" stroke-width="1.3" stroke-linecap="round"/>`,
+    smirk: `<path d="M17.5 27q3 .8 5.5-1.4" fill="none" stroke="${ink}" stroke-width="1.3" stroke-linecap="round"/>`, flat: `<path d="M17.5 27h5" stroke="${ink}" stroke-width="1.3" stroke-linecap="round"/>`,
+    tache: `<path d="M15 25.5q2.500-2 5 0q2.500-2 5 0q-2.500 2.200-5 .6q-2.500 1.600-5-.6z" fill="${H}"/>`,
+    beard: `<path d="M11.500 23c0 9 4.500 10.500 8.500 10.500s8.500-1.500 8.500-10.500c-2 3-5 3.500-8.500 3.500s-6.500-.5-8.500-3.500z" fill="${H}"/><path d="M17.500 27.500h5" stroke="${ink}" stroke-width="1.200" stroke-linecap="round"/>`
+  }[f.mouth];
+  const glasses = f.glasses ? `<g fill="none" stroke="${ink}" stroke-width="1.1"><rect x="13.3" y="19" width="5.600" height="4.400" rx="1.200"/><rect x="21.1" y="19" width="5.600" height="4.400" rx="1.200"/><path d="M18.900 21h2.200"/></g>` : '';
+  return `<svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" fill="${f.bg}"/>${hairBack}<path d="M3 40c0-7 7-9.500 17-9.500S37 33 37 40z" fill="${f.shirt}"/><rect x="17" y="27" width="6" height="6" fill="${f.skin}"/><rect x="11" y="10" width="18" height="21" rx="8.500" fill="${f.skin}"/>${hairFront}${brow}<circle cx="16.200" cy="21.200" r="1.150" fill="${ink}"/><circle cx="23.800" cy="21.200" r="1.150" fill="${ink}"/>${glasses}${mouth}</svg>`;
+};
+A.avatar = (el, name, icon, bot) => {
+  const face = bot ? K.face(name) : ''; el.classList.toggle('face', !!face);
+  if (face) { el.style.background = ''; el.innerHTML = face; return; }
   let h = 0; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   el.style.background = AVC[h % AVC.length];
   el.innerHTML = icon ? `<svg><use href="#${icon}"/></svg>` : esc(String(name).replace(/[^A-Za-z0-9 ]/g, '').split(' ').filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?');
@@ -414,5 +467,7 @@ window.addEventListener('load', async () => {
   K.initSync();
   try { if (window.claude?.use) { A.sample = await claude.use('sample'); A.refresh(); } } catch (e) { A.sample = null; }
 });
+// existing players get told once that the look changed and where to switch back
+setTimeout(() => { const u = A.ui(); if (!u.lookNote) return; delete u.lookNote; K.save(); A.toast('NextMove has a new look. Prefer the old one? Settings › Look › Classic.'); const t = $('#toast'); clearTimeout(t._t); t._t = setTimeout(() => t.hidden = true, 8000); }, 1800);
 return A;
 })();

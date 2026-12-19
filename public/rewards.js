@@ -119,7 +119,7 @@ A.profile = () => {
 function render() {
   const host = $('#profile'); if (!host) return;
   const { s, l, t, next, ban, nm, got } = A.profile();
-  host.innerHTML = `<div class="pcard" style="--ban:${ban.css.replace(/"/g, '&quot;')}">
+  host.innerHTML = `<div class="pcard" data-ban="${esc(ban.id)}" style="--ban:${ban.css.replace(/"/g, '&quot;')}">
       <div class="pban"></div>
       <div class="pmain">
         <div class="pav"><img src="${K.PIECE['w' + t[2]]}" alt=""><em>${l.L}</em></div>

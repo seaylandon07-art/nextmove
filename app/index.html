@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html lang="en" data-board="blue">
+<html lang="en" data-board="club" data-look="club" data-accent="lime">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>NextMove Chess</title>
 <meta name="claude:search" content="NextMove is a chess training app: play bots from beginner to Stockfish, review games with plain-English explanations, drill your own mistakes, solve rated puzzles and opening courses, and track progress with ratings and awards. Dark navy and gold interface with a full chessboard. Similar to chess.com or Lichess analysis and training.">
 <link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<script>/* set the look before first paint, so there is no flash of the other one */try{var u=(JSON.parse(localStorage.getItem('kingside-v1')||'{}').ui)||{},d=document.documentElement;d.dataset.look=u.look==='classic'?'classic':'club';d.dataset.accent=u.accent||'lime';if(u.look)d.dataset.board=u.board||'club'}catch(e){}</script>
 <style>
 @font-face{font-family:'Instrument Sans';src:url(fonts/instrument-sans.woff2) format('woff2-variations'),url(fonts/instrument-sans.woff2) format('woff2');font-weight:400 700;font-stretch:75% 100%;font-style:normal;font-display:swap}
 /* NextMove — "Midnight dial"
@@ -592,6 +593,7 @@ body.streamer #meCard{visibility:hidden}
 .dboard{margin-top:12px;padding:10px 12px;border-radius:14px;background:rgba(150,166,232,.05);box-shadow:inset 0 0 0 1px rgba(160,176,236,.1)}.dbh{display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:6px}.dbh span{color:var(--mute)}.dbr{display:grid;grid-template-columns:18px minmax(0,1fr) auto 52px;gap:8px;font-size:13.5px;padding:3px 0;align-items:center}.dbr span{color:var(--mute)}.dbr a{color:var(--ink);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dbr a:hover{text-decoration:underline}.dbr em{font-style:normal;color:var(--mute);font-size:12px}.dbr b{text-align:right;font-variant-numeric:tabular-nums}.dbr.me a{color:var(--acc2,#f6dc9e)}
 .fadd{display:flex;gap:8px}.fadd input{flex:1}.frow{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid rgba(160,176,236,.08)}.frow:first-of-type{margin-top:10px}.fav{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-weight:700;background:linear-gradient(135deg,#2b3670,#18204a);color:var(--ink);text-decoration:none}.frow a{color:var(--ink);text-decoration:none}.frow small{display:block;color:var(--mute);font-size:12.5px}.frow .row{gap:6px;flex-wrap:nowrap}
 </style>
+<link rel="stylesheet" href="club.css">
 </head>
 <body>
 <div id="bgfx" aria-hidden="true"></div>
@@ -722,8 +724,8 @@ body.streamer #meCard{visibility:hidden}
   <div class="hero">
     <div class="hcopy">
       <p class="hkick" id="hWelcome">Chess training built around your own games</p>
-      <h1 class="htitle">Every mistake becomes<br>your next move.</h1>
-      <p class="hsub">Play to your fullest. Learn from every mistake. Welcome to the place where you actually get better at chess.</p>
+      <h1 class="htitle">Every mistake becomes<br> your next move.</h1>
+      <p class="hsub">Play. Blunder. Find out exactly why. Come back tomorrow a little harder to beat.</p>
       <div class="row hcta"><a class="btn big" href="#play">Play a game</a><button class="btn sec big" data-train="tactics">Start training</button></div>
     </div>
     <figure class="hboard">
@@ -796,11 +798,11 @@ body.streamer #meCard{visibility:hidden}
         <div class="pbchips" id="pbChips" hidden></div>
         <div class="seg" id="pbSite" style="margin-top:8px"><button type="button" data-site="chesscom" class="on">Chess.com</button><button type="button" data-site="lichess">Lichess</button></div>
         <form class="row" id="pbForm" style="margin-top:8px;flex-wrap:nowrap"><input type="text" id="pbUser" placeholder="Any username" autocapitalize="off" spellcheck="false" aria-label="Username to build a bot from"><button class="btn" id="pbBtn" type="submit">Build bot</button></form>
-        <label class="small mute" style="display:flex;align-items:center;gap:8px;margin-top:8px">Games from <select id="pbAgo" aria-label="Which games to build from"><option value="0">the last 2 months</option><option value="3">3 months ago</option><option value="6">6 months ago</option><option value="12">a year ago</option></select></label>
+        <label class="small mute" style="display:flex;align-items:center;gap:8px;margin-top:8px"><span style="white-space:nowrap">Games from</span> <select id="pbAgo" aria-label="Which games to build from"><option value="0">the last 2 months</option><option value="3">3 months ago</option><option value="6">6 months ago</option><option value="12">a year ago</option></select></label>
         <p class="small mute" id="pbMsg" style="margin:6px 0 0" aria-live="polite"></p>
         <p class="small mute" style="margin:6px 0 0;font-size:12px">Built only from public games. Not made or endorsed by the player.</p>
       </section>
-      <section id="hcapSec"><h3>Handicap</h3><div class="seg" id="hcapSeg"><button data-hc="">None</button><button data-hc="n">Bot without a knight</button><button data-hc="r">Without a rook</button><button data-hc="q">Without its queen</button></div></section>
+      <section id="hcapSec"><h3>Handicap: the bot starts without</h3><div class="seg" id="hcapSeg"><button data-hc="">Nothing</button><button data-hc="n">A knight</button><button data-hc="r">Without a rook</button><button data-hc="q">Without its queen</button></div></section>
       <section id="openSec"><label class="f">Bot opening<select id="botOpen"></select></label></section>
       <section id="onlineSec" hidden>
         <div id="seekSec"><h3>Play someone new</h3><p class="small mute" style="margin-bottom:10px">We pair you with a player near your rating on the clock you pick below. Online games count toward your rating.</p>
@@ -972,6 +974,8 @@ body.streamer #meCard{visibility:hidden}
 <div class="overlay" id="settings" hidden>
   <div class="sheetdlg" role="dialog" aria-label="Settings">
     <div class="ph"><h2>Settings</h2><button class="btn quiet sp" data-close aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <section><h3>Look</h3><div class="seg" id="lookSeg"><button type="button" data-look="club">Club (new)</button><button type="button" data-look="classic">Classic</button></div></section>
+    <section id="accSec"><h3>Accent colour</h3><div class="accs" id="accSw"></div></section>
     <section><h3>Board</h3><div class="swatches" id="swatches"></div></section>
     <section id="plusRow" hidden><h3>NextMove Plus</h3><div class="row" style="justify-content:space-between;gap:12px"><span class="small mute" id="plusRowText"></span><button class="btn sec" id="plusRowBtn" type="button">See Plus</button></div></section>
     <section><h3>Background</h3><div class="bgs" id="bgSw"></div></section>
