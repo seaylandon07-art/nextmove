@@ -42,7 +42,7 @@ function countUp(root) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   root.querySelectorAll('[data-n]').forEach(el => {
     const to = +el.dataset.n; if (!isFinite(to) || to <= 0) return; const t0 = performance.now(), d = 700;
-    const f = t => { const k = Math.min(1, (t - t0) / d); el.innerHTML = Math.round(to * (1 - Math.pow(1 - k, 3))) + (k >= 1 && el.dataset.suf ? `<i class="q">${el.dataset.suf}</i>` : ''); if (k < 1) requestAnimationFrame(f); };
+    const f = t => { const k = Math.max(0, Math.min(1, (t - t0) / d)); el.innerHTML = Math.round(to * (1 - Math.pow(1 - k, 3))) + (k >= 1 && el.dataset.suf ? `<i class="q">${el.dataset.suf}</i>` : ''); if (k < 1) requestAnimationFrame(f); };
     requestAnimationFrame(f);
   });
 }
