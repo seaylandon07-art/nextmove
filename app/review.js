@@ -431,7 +431,7 @@ const ago = t => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ?
 function syncLine() {
   const el = $('#syncLine'); if (!el) return; const L = links(); const ks = Object.keys(L);
   el.hidden = !ks.length;
-  el.innerHTML = ks.map(k => `Synced: <b>${esc(SITE_NM[k])} · ${esc(L[k].user)}</b> · ${L[k].n || 0} game${L[k].n === 1 ? '' : 's'} brought in · checked ${ago(L[k].last)} <button class="btn quiet" type="button" data-sync-now style="padding:0 6px">Check now</button><button class="btn quiet" type="button" data-unlink="${k}" style="padding:0 6px">Stop syncing</button>`).join('<br>');
+  el.innerHTML = ks.map(k => `Synced: <b>${esc(SITE_NM[k])} · ${esc(L[k].user)}</b> · ${L[k].n || 0} game${L[k].n === 1 ? '' : 's'} brought in · checked ${ago(L[k].last)}<span class="row" style="gap:6px;margin-top:6px"><button class="btn sec" type="button" data-sync-now style="min-height:36px;padding:0 12px;font-size:14px">Check now</button><button class="btn quiet" type="button" data-unlink="${k}" style="min-height:36px;padding:0 10px;font-size:14px">Stop syncing</button></span>`).join('');
 }
 $('#syncLine').onclick = e => {
   if (e.target.closest('[data-sync-now]')) { syncNow(true).then(() => A.toast('Up to date.')); return; }

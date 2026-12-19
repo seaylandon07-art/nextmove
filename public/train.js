@@ -400,7 +400,7 @@ function startEndgames() {
   const s = S(); const groups = {};
   A.EG.forEach(e => (groups[e.group] = groups[e.group] || []).push(e));
   let h = '<div class="picker">';
-  for (const [g, list] of Object.entries(groups)) h += `<h4>${esc(g)}</h4>${list.map(e => `<div class="prow"><span><b>${esc(e.title)}${s.eg[e.title] ? '<span class="done">✓ done</span>' : ''}</b><small>${e.goal === 'win' ? 'Win it' : 'Hold the draw'}</small></span><button class="btn sec" data-eg="${esc(e.title)}">Play</button></div>`).join('')}`;
+  for (const [g, list] of Object.entries(groups)) h += `<h4>${esc(g)}</h4>${list.map(e => `<div class="prow"><span><b>${esc(e.title)}${s.eg[e.title] ? '<span class="done">✓ done</span>' : ''}</b><small class="plain">${e.goal === 'win' ? 'Win it' : 'Hold the draw'}</small></span><button class="btn sec" data-eg="${esc(e.title)}">Play</button></div>`).join('')}`;
   $('#tList').hidden = false; $('#tList').innerHTML = h + '</div>';
   $('#tList').onclick = e => { const b = e.target.closest('[data-eg]'); if (b) { T.inner = true; T.back = startEndgames; egPlay(A.EG.find(x => x.title === b.dataset.eg)); } };
 }

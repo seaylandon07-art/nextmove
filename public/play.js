@@ -2,14 +2,14 @@
 {
 const { esc, $ } = K; const { S, $$ } = A;
 const BOTS = [
-  { id: 'milo', n: 'Milo', r: 400, bio: 'Still learning how the horse moves. Be nice.', skill: 0, depth: 1, rand: .35 },
+  { id: 'milo', n: 'Milo', r: 400, bio: 'Still learning how the horse moves.', skill: 0, depth: 1, rand: .35 },
   { id: 'ava', n: 'Ava', r: 650, bio: 'Attacks everything. Defends nothing.', skill: 0, depth: 2, rand: .15, book: true },
-  { id: 'theo', n: 'Theo', r: 850, bio: 'Careful. Too careful. Hangs a piece anyway.', skill: 2, depth: 3, rand: .05 },
-  { id: 'nora', n: 'Nora', r: 1050, bio: 'Plays the London every game. Every single one.', skill: 4, depth: 5, rand: .02, line: { w: 'London System', b: 'Caro-Kann: Classical' } },
-  { id: 'gus', n: 'Gus', r: 1200, bio: 'Hands you a pawn on move two. It’s a trap.', skill: 6, depth: 6, gambits: true },
-  { id: 'victor', n: 'Victor', r: 1350, bio: 'Trades everything, then grinds you down.', skill: 8, depth: 8, book: true },
-  { id: 'iris', n: 'Iris', r: 1550, bio: 'Sicilian player. Sees the tactic before you do.', elo: 1550, depth: 10, line: { b: 'Sicilian: Najdorf' }, book: true },
-  { id: 'dmitri', n: 'Dmitri', r: 1800, bio: 'Club veteran. Knows your opening better than you.', elo: 1800, depth: 12, book: true },
+  { id: 'theo', n: 'Theo', r: 850, bio: 'Too careful. Hangs a piece anyway.', skill: 2, depth: 3, rand: .05 },
+  { id: 'nora', n: 'Nora', r: 1050, bio: 'Plays the London. Every single game.', skill: 4, depth: 5, rand: .02, line: { w: 'London System', b: 'Caro-Kann: Classical' } },
+  { id: 'gus', n: 'Gus', r: 1200, bio: 'A free pawn on move two. It’s a trap.', skill: 6, depth: 6, gambits: true },
+  { id: 'victor', n: 'Victor', r: 1350, bio: 'Trades it all, then grinds you down.', skill: 8, depth: 8, book: true },
+  { id: 'iris', n: 'Iris', r: 1550, bio: 'Sees the tactic before you do.', elo: 1550, depth: 10, line: { b: 'Sicilian: Najdorf' }, book: true },
+  { id: 'dmitri', n: 'Dmitri', r: 1800, bio: 'Knows your opening better than you.', elo: 1800, depth: 12, book: true },
   { id: 'sofia', n: 'Sofia', r: 2100, bio: 'One slip and it’s over.', elo: 2100, depth: 14, book: true },
   { id: 'sf', n: 'Stockfish', r: 3000, bio: 'Full strength. Good luck.', depth: 18, icon: 'i-cpu' }];
 const TCS = { none: null, '1+0': [60, 0], '3+2': [180, 2], '5+3': [300, 3], '10+0': [600, 0] };
@@ -366,7 +366,7 @@ async function coachMove(fen, u, color, ply) {
   const good = GOODC.includes(cl.cls);
   const head = { brilliant: 'Brilliant!', great: 'Great move', best: 'Best move', excellent: 'Excellent', good: 'Good move', book: 'Book move — that’s theory', forced: 'Only move', inaccuracy: 'Inaccuracy', mistake: 'Mistake', miss: 'Missed chance', blunder: 'Blunder' }[cl.cls] || 'Move played';
   let text = good ? (lines[0] || '') : lines.filter(t => !/^Better was/.test(t)).slice(0, 2).join(' ');
-  if (!good && pre.lines[0] && pre.lines[0].move) text += ` Better was ${K.moveName(fen, pre.lines[0].move)}.${P.mode === 'bot' ? ' Use Takeback to try again.' : ''}`;
+  if (!good && pre.lines[0] && pre.lines[0].move) text += ` Better was ${K.moveName(fen, pre.lines[0].move)}.${P.mode === 'bot' ? ' Use Undo to try again.' : ''}`;
   P.coach = { ply, cls: cl.cls, sq: u.slice(2, 4), head, text, good };
   P.coachLog[ply] = cl.cls; P.coachAcc[ply] = ['book', 'forced'].includes(cl.cls) ? null : K.moveAcc(cl.loss);
   if (P.over) { placement(); showRatings(); }

@@ -32,3 +32,5 @@ html[data-look=club] .aw i{background:#141415}
 html[data-look=club] .bn{border-radius:4px;background:#1d1d1f}
 html[data-look=club] .g .r{font-family:var(--disp);font-size:17px}
 html[data-look=club] .head h1{text-transform:none;font-family:inherit;font-size:30px;letter-spacing:-.02em}
+html[data-look=club] a.brand{color:#f3f1e9}
+html[data-look=club] .cta{background:var(--gold);color:#0e1300;border-radius:4px;font-family:var(--disp);text-transform:uppercase;letter-spacing:.05em;font-weight:800;font-size:18px;text-decoration:none}

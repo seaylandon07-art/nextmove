@@ -173,13 +173,13 @@ label.chk{display:flex;align-items:center;gap:9px;font-size:14px;color:var(--ink
 .bot{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 12px 8px 8px;border:0;border-radius:16px;background:none;text-align:left;cursor:pointer;transition:background .2s,box-shadow .2s}
 .bot:hover{background:var(--glass)}
 .bot.on{background:rgba(241,207,134,.09);box-shadow:inset 0 0 0 1px rgba(241,207,134,.4)}
-.bot b{display:block;font-weight:600}.bot small{display:block;color:var(--mute);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bot b{display:block;font-weight:600}.bot small{display:block;color:var(--mute);font-size:12.5px;line-height:1.35}
 .bot em{font-size:16px;font-weight:600;font-style:normal;color:var(--mute)}
 .bot.on em{color:var(--acc2)}
 .bot em .pbx{margin-left:8px;width:26px;height:26px;border:0;border-radius:50%;background:none;color:var(--mute);font-size:17px;line-height:1;cursor:pointer;vertical-align:middle}.bot em .pbx:hover{background:var(--glass);color:var(--ink)}
 .sctips p{margin:0 0 8px;padding:10px 12px;border-radius:12px;background:var(--glass);font-size:14px;line-height:1.45}.sch{margin:14px 0 6px;font-size:13px;color:var(--mute);font-weight:600}
 .scops{display:flex;flex-direction:column;gap:2px}.scop{display:grid;grid-template-columns:12px minmax(0,1fr) 64px 40px;gap:10px;align-items:center;padding:8px 10px;border:0;border-radius:12px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.scop:hover,.scop.on{background:var(--glass)}
-.scop .c{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line)}.scop .c.w{background:#eceefb}.scop .c.b{background:#14172a}.scop b{display:block;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.scop small{color:var(--mute);font-size:12px}
+.scop .c{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line)}.scop .c.w{background:#eceefb}.scop .c.b{background:#0b0b0c;box-shadow:inset 0 0 0 1.5px #b9b6ad}.scop b{display:block;font-weight:600;font-size:14px;overflow-wrap:anywhere}.scop small{color:var(--mute);font-size:12px}
 .scop .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.scop .bar i{display:block;height:100%;background:var(--acc)}.scop em{font-style:normal;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
 .pbchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.pbchips .chip{border:1px solid var(--line);background:var(--glass);color:inherit;font:inherit;font-size:13px;padding:6px 12px;border-radius:999px;cursor:pointer}.pbchips .chip:hover{border-color:var(--acc)}
 /* scoresheet */
@@ -208,7 +208,7 @@ label.chk{display:flex;align-items:center;gap:9px;font-size:14px;color:var(--ink
 .sumgrid .n{justify-content:flex-end;font-size:16px;font-weight:550}
 .sumgrid .hd{color:var(--mute);font-size:12px;font-weight:600}
 .sumgrid .big{font-size:34px;font-weight:600;line-height:1.05;justify-content:flex-end}
-.sumgrid .hd{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;text-align:right;padding-left:8px}
+.sumgrid .hd{display:block;text-align:right;padding-left:8px;line-height:1.25;overflow-wrap:anywhere}
 #tFbSec:has(#tFb:empty){display:none}
 .prog{height:3px;background:rgba(150,166,232,.08);position:relative;overflow:hidden}
 .prog i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,var(--accd),var(--acc));box-shadow:0 0 12px var(--acc);transition:width .3s var(--out)}
@@ -273,7 +273,7 @@ label.chk{display:flex;align-items:center;gap:9px;font-size:14px;color:var(--ink
 .picker h4{font-size:13px;color:var(--mute);margin:16px 0 6px;font-weight:600}
 .picker h4:first-child{margin-top:0}
 .prow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;align-items:center;padding:12px;margin:0 -12px;border-radius:16px;transition:background .2s}
-.prow b{font-weight:600}.prow small{display:block;color:var(--mute);font:12px/1.4 var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.prow b{font-weight:600}.prow small.plain{font-family:inherit;font-size:12.5px}.prow small{display:block;color:var(--mute);font:12px/1.4 var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
 .prow p{grid-column:1/-1;font-size:13.5px;color:var(--mute);line-height:1.5}
 .prow .done{color:var(--ok);font-size:12.5px;margin-left:7px}
 .prow.pv{background:rgba(150,166,232,.08)}
@@ -377,6 +377,8 @@ label.chk{display:flex;align-items:center;gap:9px;font-size:14px;color:var(--ink
 .hboard figcaption span{color:var(--mute);font-size:14px;line-height:1.45;transition:opacity .3s}
 .today{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-bottom:40px}
 .today:empty{display:none}
+@media (min-width:560px) and (max-width:1020px){.today{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){.tile.tile:not(.feature) b,.tile.tile:not(.feature) small{max-width:100%}.tile.tile:not(.feature) .tart{width:44px;height:44px;right:8px;bottom:6px}}
 .tcard{display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:20px;background:linear-gradient(180deg,rgba(150,166,232,.08),rgba(150,166,232,.03));box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px var(--line);text-decoration:none;color:inherit;border:0;text-align:left;cursor:pointer;font:inherit;transition:background .2s,transform .15s var(--out)}
 .tcard:hover{background:rgba(150,166,232,.11)}.tcard:active{transform:scale(.98)}
 .tcard .big .q{font-style:normal;font-size:.55em;color:var(--mute);margin-left:1px;vertical-align:.55em}
@@ -520,8 +522,8 @@ body[data-bg=tournament],body[data-bg=bishop],body[data-bg=marble],body[data-bg=
 .aw.got{opacity:1;background:radial-gradient(circle at 0 50%,color-mix(in srgb,var(--tc) 14%,transparent),transparent 60%),rgba(150,166,232,.05);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tc) 35%,transparent)}
 .aw.got .awi{background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--tc) 55%,#1a2040),#141a38);box-shadow:inset 0 0 0 2px var(--tc)}.aw.got .awi img{filter:drop-shadow(0 3px 4px rgba(0,0,0,.5))}
 #xpPop{position:fixed;left:50%;bottom:28px;transform:translate(-50%,24px);opacity:0;pointer-events:none;z-index:90;padding:8px 16px;border-radius:999px;background:linear-gradient(180deg,#f6dc9e,#e2b35e);color:#1a1305;font-weight:800;font-size:14px;box-shadow:0 12px 30px -8px rgba(226,179,94,.6);transition:transform .35s cubic-bezier(.22,1,.36,1),opacity .25s}
-#xpPop.big{font-size:16px;padding:12px 22px}#xpPop.show{opacity:1;transform:translate(-50%,0)}
-@media(max-width:700px){.pmain{grid-template-columns:auto minmax(0,1fr);padding:0 16px 18px}.pnums{grid-column:1/-1;justify-content:space-around}.pav{width:84px;height:84px;border-radius:22px}.pav img{width:64px;height:64px}.pwho b{font-size:21px}.banpick{padding:0 16px 18px}#xpPop{bottom:92px}}
+#xpPop{bottom:96px}#xpPop.big{font-size:16px;padding:12px 22px}#xpPop.show{opacity:1;transform:translate(-50%,0)}
+@media(max-width:700px){.pmain{grid-template-columns:auto minmax(0,1fr);padding:0 16px 18px}.pnums{grid-column:1/-1;justify-content:space-around}.pav{width:84px;height:84px;border-radius:22px}.pav img{width:64px;height:64px}.pwho b{font-size:21px}.banpick{padding:0 16px 18px}#xpPop{bottom:168px}}
 @media(prefers-reduced-motion:reduce){#xpPop,.xpbar i{transition:none}}
 .seek{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;border-radius:16px;background:rgba(241,207,134,.07);box-shadow:inset 0 0 0 1px rgba(241,207,134,.3)}
 .seek b{display:block;font-size:14.5px}.seek small{color:var(--mute,#8990b0);font-size:12.5px;font-variant-numeric:tabular-nums}
@@ -578,13 +580,13 @@ body.streamer #meCard{visibility:hidden}
 .bot em .won{font-style:normal;color:#7fd69a;margin-right:6px}
 .turnpt{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;margin-bottom:10px;padding:12px 14px;border-radius:14px;background:rgba(255,120,100,.08);box-shadow:inset 0 0 0 1px rgba(255,139,122,.35)}.turnpt b{display:block;font-size:14px;margin-bottom:3px;color:#ffb3a7}.turnpt span{font-size:13.5px;color:var(--ink)}.turnpt:focus-visible{outline:2px solid #f1cf86}
 #guideTip{margin:0 0 10px;padding:10px 14px;border-radius:14px;background:rgba(127,214,154,.08);box-shadow:inset 0 0 0 1px rgba(127,214,154,.3);font-size:14px}#guideTip b{color:#9fe3b5}
-.heat{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;max-width:320px;border-radius:12px;overflow:hidden}.heat i{position:relative;display:block}.heat i.l{background:#e8e3d6}.heat i.d{background:#7a84ab}.heat i::after{content:"";position:absolute;inset:0;background:#ff5a4a;opacity:var(--h,0)}.heat i span{position:absolute;inset:0;display:grid;place-items:center;font-size:11px;font-weight:700;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);z-index:1}
+.heat{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;max-width:320px;border-radius:12px;overflow:hidden}.heat i{position:relative;display:block}.heat i.l{background:var(--sqL,#e8e3d6)}.heat i.d{background:var(--sqD,#7a84ab)}.heat i::after{content:"";position:absolute;inset:0;background:#ff5a4a;opacity:var(--h,0)}.heat i span{position:absolute;inset:0;display:grid;place-items:center;font-size:11px;font-weight:700;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6);z-index:1}
 #plusNudge{position:fixed;right:18px;bottom:18px;z-index:85;max-width:340px;padding:14px 16px;border-radius:18px;background:#141b3a;box-shadow:inset 0 0 0 1px rgba(241,207,134,.35),0 20px 40px -12px rgba(0,0,0,.8);transform:translateY(20px);opacity:0;pointer-events:none;transition:.35s var(--out)}#plusNudge.show{transform:none;opacity:1;pointer-events:auto}#plusNudge b{display:block;margin-bottom:4px}#plusNudge span{font-size:13.5px;color:var(--mute)}@media(max-width:700px){#plusNudge{left:12px;right:12px;bottom:92px;max-width:none}}
 .pper{margin-bottom:8px}.pper button{padding:5px 10px;font-size:12.5px}
 @media(max-width:700px){.view>.stage,.view .stage{margin-inline:-10px;width:calc(100% + 20px);max-width:none}.stage .pl,.stage .navr{padding-inline:10px}.stage .board{border-radius:0}.stage .bwrap{gap:0;grid-template-columns:6px minmax(0,1fr)}.stage .bwrap.noeval{grid-template-columns:minmax(0,1fr)}}
 .opins{margin:0 0 12px;font-size:14.5px}.opins:empty{display:none}.opins button{margin-left:6px}
 .optab{display:grid;gap:2px}.opr{display:grid;grid-template-columns:minmax(0,1.6fr) 70px 60px minmax(90px,1fr) 56px 64px;gap:12px;align-items:center;padding:9px 10px;border-radius:12px;font-size:14px}
-.opr.h{color:var(--mute);font-size:12.5px;font-weight:600}.opr:not(.h):hover{background:rgba(150,166,232,.05)}.opr b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.opr small{display:block;color:var(--mute);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opr.h{color:var(--mute);font-size:12.5px;font-weight:600}.opr:not(.h):hover{background:rgba(150,166,232,.05)}.opr b{display:block;font-weight:600;overflow-wrap:anywhere}.opr small{display:block;color:var(--mute);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wdl{display:flex;height:9px;border-radius:9px;overflow:hidden;background:rgba(150,166,232,.08)}.wdl i:nth-child(1){background:#7fd69a}.wdl i:nth-child(2){background:#9aa3c2}.wdl i:nth-child(3){background:#ff8b7a}
 .opr .n{text-align:right;font-variant-numeric:tabular-nums}.opr.locked{filter:blur(3px);opacity:.5;pointer-events:none}
 .oplock{margin-top:8px;padding:10px 12px;border-radius:12px;background:rgba(241,207,134,.07);box-shadow:inset 0 0 0 1px rgba(241,207,134,.25);font-size:13.5px;display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -798,11 +800,11 @@ body.streamer #meCard{visibility:hidden}
         <div class="pbchips" id="pbChips" hidden></div>
         <div class="seg" id="pbSite" style="margin-top:8px"><button type="button" data-site="chesscom" class="on">Chess.com</button><button type="button" data-site="lichess">Lichess</button></div>
         <form class="row" id="pbForm" style="margin-top:8px;flex-wrap:nowrap"><input type="text" id="pbUser" placeholder="Any username" autocapitalize="off" spellcheck="false" aria-label="Username to build a bot from"><button class="btn" id="pbBtn" type="submit">Build bot</button></form>
-        <label class="small mute" style="display:flex;align-items:center;gap:8px;margin-top:8px"><span style="white-space:nowrap">Games from</span> <select id="pbAgo" aria-label="Which games to build from"><option value="0">the last 2 months</option><option value="3">3 months ago</option><option value="6">6 months ago</option><option value="12">a year ago</option></select></label>
+        <label class="small mute" style="display:flex;align-items:center;gap:8px;margin-top:8px"><span style="flex:none;white-space:nowrap">Games from</span> <select id="pbAgo" style="flex:1;min-width:0;width:auto" aria-label="Which games to build from"><option value="0">the last 2 months</option><option value="3">3 months ago</option><option value="6">6 months ago</option><option value="12">a year ago</option></select></label>
         <p class="small mute" id="pbMsg" style="margin:6px 0 0" aria-live="polite"></p>
         <p class="small mute" style="margin:6px 0 0;font-size:12px">Built only from public games. Not made or endorsed by the player.</p>
       </section>
-      <section id="hcapSec"><h3>Handicap: the bot starts without</h3><div class="seg" id="hcapSeg"><button data-hc="">Nothing</button><button data-hc="n">A knight</button><button data-hc="r">Without a rook</button><button data-hc="q">Without its queen</button></div></section>
+      <section id="hcapSec"><h3>Handicap: the bot starts without</h3><div class="seg" id="hcapSeg"><button data-hc="">Nothing</button><button data-hc="n">A knight</button><button data-hc="r">A rook</button><button data-hc="q">Its queen</button></div></section>
       <section id="openSec"><label class="f">Bot opening<select id="botOpen"></select></label></section>
       <section id="onlineSec" hidden>
         <div id="seekSec"><h3>Play someone new</h3><p class="small mute" style="margin-bottom:10px">We pair you with a player near your rating on the clock you pick below. Online games count toward your rating.</p>
@@ -827,7 +829,7 @@ body.streamer #meCard{visibility:hidden}
       <div class="sec" id="overBox" hidden><div class="result"><b id="overText">Game over</b><div class="ratings" id="overRatings" hidden></div><p class="small" id="overCoach" hidden></p><div class="row"><button class="btn" id="reviewThis">Full review with explanations</button><button class="btn sec" id="shareGame"><svg class="i"><use href="#i-share"/></svg>Share</button><button class="btn quiet" id="reportBtn" type="button" hidden>Report player</button><button class="btn sec" id="rematchBtn">Rematch</button><button class="btn sec" id="newBtn2">New game</button></div></div></div>
       <div class="tools">
         <button class="btn" id="hintBtn"><svg class="i"><use href="#i-bulb"/></svg>Hint</button>
-        <button class="btn" id="undoBtn"><svg class="i"><use href="#i-undo"/></svg>Takeback</button>
+        <button class="btn" id="undoBtn"><svg class="i"><use href="#i-undo"/></svg>Undo</button>
         <button class="btn" id="flipBtn"><svg class="i"><use href="#i-flip"/></svg>Flip</button>
         <button class="btn" id="coachBtn" aria-pressed="true"><svg class="i"><use href="#i-chat"/></svg>Coach</button>
         <button class="btn" id="drawBtnP" data-draw data-board="#play .bd" aria-pressed="false"><svg class="i"><use href="#i-pen"/></svg>Draw</button>
@@ -861,7 +863,7 @@ body.streamer #meCard{visibility:hidden}
         <p class="small mute">Or paste a PGN. Chess.com: open the game → Share → PGN → Copy. Lichess: Share &amp; export → PGN.</p>
         <textarea id="pgnIn" placeholder="1. e4 e5 2. Nf3 Nc6 …" style="margin-top:10px"></textarea>
         <div class="row" style="margin-top:8px;gap:8px">
-          <label class="f" style="flex:1 1 150px">I played<select id="asSide"><option value="auto">Detect from my username</option><option value="w">White</option><option value="b">Black</option><option value="">Neither</option></select></label>
+          <label class="f" style="flex:1 1 150px">I played<select id="asSide"><option value="auto">Auto-detect</option><option value="w">White</option><option value="b">Black</option><option value="">Neither</option></select></label>
           <label class="btn sec" style="align-self:flex-end">Upload .pgn<input type="file" id="pgnFile" accept=".pgn,.txt" hidden></label>
         </div>
         <div class="row" style="margin-top:10px"><button class="btn" id="analyseBtn">Review game</button><button class="btn quiet" id="sampleBtn">Try a sample</button></div>
@@ -982,7 +984,7 @@ body.streamer #meCard{visibility:hidden}
     <section><h3>Pieces</h3><div class="psets" id="psets"></div></section>
     <section><h3>Arrow colour</h3><div class="aswatches" id="arrowSw"></div></section>
     <section><h3>Square highlight colour</h3><div class="aswatches" id="markSw"></div><p class="small mute" style="margin-top:8px">On a laptop, hold Shift for green, Ctrl for red or Alt for blue while drawing arrows or highlights.</p></section>
-    <section><h3>Bot speed</h3><div class="seg" id="paceSeg"><button data-pace="natural">Natural — thinks like a person</button><button data-pace="quick">Quick</button><button data-pace="instant">Instant</button></div></section>
+    <section><h3>Bot speed</h3><div class="seg" id="paceSeg"><button data-pace="natural">Natural</button><button data-pace="quick">Quick</button><button data-pace="instant">Instant</button></div><p class="small mute" style="margin:8px 0 0">Natural: bots take a moment to think, like a person would.</p></section>
     <section><h3>Move names in explanations</h3><div class="seg" id="notSeg"><button data-n="plain">Plain English — “bishop takes the rook on g5”</button><button data-n="san">Chess notation — “Bxg5”</button></div></section>
     <section><h3>Sound</h3><div class="seg" id="sndStyle"><button data-ss="wood">Wood</button><button data-ss="soft">Soft</button><button data-ss="classic">Classic</button></div>
       <label class="f" style="margin-top:12px">Volume <input type="range" id="sVol" min="0" max="100" step="5"></label><button class="btn quiet" id="sndTest" type="button" style="padding:0;margin-top:4px">Play a test move</button></section>
